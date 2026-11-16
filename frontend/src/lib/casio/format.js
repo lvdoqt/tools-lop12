@@ -69,8 +69,9 @@ export function exactForm(x) {
       return d === 1 ? `${sign}${num}` : `${sign}${num}/${d}`;
     }
   }
-  // a + b√r forms  (common for quadratics): try small r
-  for (const r of [2, 3, 5, 6, 7, 10]) for (let q = 1; q <= 12; q++) for (let b = -12; b <= 12; b++) {
+  // a + b√r forms  (common for quadratics): try square-free r up to 50
+  const R_LIST = [2, 3, 5, 6, 7, 10, 11, 13, 14, 15, 17, 19, 21, 22, 23, 26, 29, 30, 31, 33, 34, 35, 37, 38, 39, 41, 42, 43, 46, 47];
+  for (const r of R_LIST) for (let q = 1; q <= 12; q++) for (let b = -12; b <= 12; b++) {
     if (b === 0) continue; const a = (x - (b * Math.sqrt(r)) / q) ; const af = toFraction(a, 12) || (Number.isInteger(a) ? { n: a, d: 1 } : null);
     if (af && Math.abs(a - af.n / af.d) < 1e-12 && Math.abs(af.n) <= 999) {
       const g = gcd(b, q); const bb = b / g, qq = q / g;

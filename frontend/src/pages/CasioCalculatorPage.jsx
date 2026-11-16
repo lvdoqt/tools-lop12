@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
+import 'katex/dist/katex.min.css';
 import './CasioCalculatorPage.css';
 import {
   evaluate, solveEquation, freeVariables, CONSTANTS, CONV_GROUPS, BASES, isNum, isC, CasioError,
 } from '../lib/casio/engine.js';
 import { formatValue, fmtReal, fmtComplex } from '../lib/casio/format.js';
+import { casioToLatex, resultToLatex, renderLatex } from '../lib/casio/latex.js';
 import * as M from '../lib/casio/modes.js';
 
 /* ====================== static definitions ====================== */
@@ -132,7 +134,6 @@ function click(on, kind = 'click') {
   } catch { /* audio unavailable */ }
 }
 
-const display = s => s.replace(/\*/g, '×').replace(/pi/g, 'π').replace(/sqrt\(/g, '√(').replace(/cbrt\(/g, '³√(').replace(/asin\(/g, 'sin⁻¹(').replace(/acos\(/g, 'cos⁻¹(').replace(/atan\(/g, 'tan⁻¹(').replace(/diff\(/g, 'd/dx(').replace(/int\(/g, '∫(');
 const primeFactors = n => { const out = []; let m = n; for (let p = 2; p * p <= m; p++) { let c = 0; while (m % p === 0) { m /= p; c++; } if (c) out.push(c > 1 ? `${p}^${c}` : `${p}`); } if (m > 1) out.push(`${m}`); return out.join('×'); };
 
 /* ====================== stable input (module level) ====================== */
@@ -174,6 +175,7 @@ export default function CasioCalculatorPage() {
   const [statRows, setStatRows] = useState(8);
   const [reg, setReg] = useState(null);
   const [statVars, setStatVars] = useState({});
+  const [statShowTable, setStatShowTable] = useState(false);
   const [eqnType, setEqnType] = useState('sim2');
   const [ineqDeg, setIneqDeg] = useState(2);
   const [ineqOp, setIneqOp] = useState('>');
@@ -277,6 +279,16 @@ export default function CasioCalculatorPage() {
         if (eqnType.startsWith('sim')) {
           const Mx = Array.from({ length: n }, (_, i) => Array.from({ length: n + 1 }, (_, j) => numField(`e-${i}-${j}`, ctx)));
           const sol = M.solveSimultaneous(Mx); out(sol.map((v, i) => `${['x', 'y', 'z', 't'][i]} = ${fm(v)}`));
+        } else if (eqnType === 'poly2') {
+          const co = [numField('p-0', ctx), numField('p-1', ctx), numField('p-2', ctx)];
+          if (co[0] === 0) throw new CasioError('Math ERROR');
+          const exact = M.solveQuadraticExact(co[0], co[1], co[2]);
+          if (exact) {
+            out(exact);
+          } else {
+            const roots = M.polyRoots(co);
+            out(roots.map((r, i) => `x${i + 1} = ${r.im === 0 ? fm(r.re) : fmtComplex({ re: r.re, im: r.im }, setup.fmt, false, ctx)}`));
+          }
         } else {
           const co = Array.from({ length: n + 1 }, (_, i) => numField(`p-${i}`, ctx)); if (co[0] === 0) throw new CasioError('Math ERROR');
           const roots = M.polyRoots(co);
@@ -361,7 +373,7 @@ export default function CasioCalculatorPage() {
             Object.assign(sv, { nn: s.n, xbar: s.meanX, ybar: s.meanY, sumx: s.sumX, sumx2: s.sumX2, sumy: s.sumY, sumy2: s.sumY2, sumxy: s.sumXY, sigmax: s.sigmaX, sigmay: s.sigmaY, sdx: s.sX, sdy: s.sY, regA: r.coef.A, regB: r.coef.B, regC: r.coef.C ?? 0, regR: r.coef.r ?? 0 });
           }
         }
-        setStatVars(sv); setResult({ text: lines[0], value: null, error: false, lines });
+        setStatVars(sv); setResult({ text: lines[0], value: null, error: false, lines }); setStatShowTable(false);
       } else if (mode === 'sheet') {
         const res = evalSheet(); setResult({ text: 'Đã tính bảng', value: null, error: false, lines: null }); void res;
       }
@@ -394,7 +406,7 @@ export default function CasioCalculatorPage() {
   const openList = (title, items, cols = 1) => setOverlay({ title, items, cols });
   const switchMode = id => {
     setMode(id); setFields({ expr: '' }); setCursor(0); setFocus(EXPR_MODES.has(id) ? 'expr' : ''); setResult({ text: '0', value: 0, error: false, lines: null });
-    setView({}); setTableRows(null); setCalcPrompt(null); setOverlay(null); setHIdx(-1);
+    setView({}); setTableRows(null); setCalcPrompt(null); setOverlay(null); setHIdx(-1); setStatShowTable(false);
     if (id === 'cmplx') setSetup(s => ({ ...s })); if (id === 'base') setBase(10);
     notify(`Chế độ: ${MODE_LIST.find(m => m.id === id).title}`);
     if (id === 'stat') openList('STAT — Loại dữ liệu', STAT_TYPES.map(([k, n]) => ({ label: n, pick: () => { setStatType(k); closeOverlay(); } })), 2);
@@ -600,10 +612,23 @@ export default function CasioCalculatorPage() {
         </div>
       );
     }
+    const exprHtml = exprText
+      ? renderLatex(casioToLatex(exprText, { cursorPos: focus === 'expr' ? cursor : null }))
+      : focus === 'expr'
+        ? renderLatex(casioToLatex('', { cursorPos: 0 }))
+        : '';
+
     const exprBlock = (
       <>
         <div className="lcd-expression-line" onClick={() => { setFocus('expr'); setCursor(exprText.length); }}>
-          {exprText ? (<><span>{display(exprText.slice(0, cursor))}</span><span className="lcd-cursor">{insertMode ? '▌' : '▁'}</span><span>{display(exprText.slice(cursor))}</span></>) : (<><span className="lcd-cursor">▌</span><span className="lcd-placeholder">{mode === 'verify' ? 'Nhập đẳng thức, vd: sin(x)^2+cos(x)^2=1' : 'Nhập biểu thức…'}</span></>)}
+          {exprText ? (
+            <div className="lcd-math-expr" dangerouslySetInnerHTML={{ __html: exprHtml }} />
+          ) : (
+            <>
+              {focus === 'expr' && <div className="lcd-math-expr lcd-math-cursor-only" dangerouslySetInnerHTML={{ __html: exprHtml }} />}
+              <span className="lcd-placeholder">{mode === 'verify' ? 'Nhập đẳng thức, vd: sin(x)^2+cos(x)^2=1' : 'Nhập biểu thức…'}</span>
+            </>
+          )}
         </div>
         {calcPrompt && (
           <div className="calc-prompt">
@@ -613,9 +638,15 @@ export default function CasioCalculatorPage() {
         )}
         <div className={`lcd-result-line ${result.error ? 'is-error' : ''}`}>
           {view.dms && <span className="sd-tag">DMS</span>}{view.decimal && <span className="sd-tag">S⇔D</span>}
-          <span className="lcd-result-value">{resultText}</span>
+          <span className="lcd-result-value" dangerouslySetInnerHTML={{ __html: renderLatex(resultToLatex(resultText)) }} />
         </div>
-        {result.lines && <div className="lcd-lines">{result.lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
+        {result.lines && (
+          <div className="lcd-lines">
+            {result.lines.map((l, i) => (
+              <div key={i} dangerouslySetInnerHTML={{ __html: renderLatex(resultToLatex(l)) }} />
+            ))}
+          </div>
+        )}
       </>
     );
     const grid = (rows, cols, prefix, ph = '0', hdr = null) => (
@@ -624,7 +655,15 @@ export default function CasioCalculatorPage() {
         {Array.from({ length: rows }, (_, i) => (<tr key={i}><th>{i + 1}</th>{Array.from({ length: cols }, (_, j) => <td key={j}><Inp id={`${prefix}-${i}-${j}`} ph={ph} /></td>)}</tr>))}
       </tbody></table>
     );
-    const out = result.lines && !EXPR_MODES.has(mode) ? <div className="lcd-lines big">{result.lines.map((l, i) => <div key={i} className={result.error ? 'is-error' : ''}>{l}</div>)}</div> : (result.error && <div className="lcd-lines big is-error">{result.text}</div>);
+    const out = result.lines && !EXPR_MODES.has(mode) ? (
+      <div className="lcd-lines big">
+        {result.lines.map((l, i) => (
+          <div key={i} className={result.error ? 'is-error' : ''} dangerouslySetInnerHTML={{ __html: renderLatex(resultToLatex(l)) }} />
+        ))}
+      </div>
+    ) : (
+      result.error && <div className="lcd-lines big is-error">{result.text}</div>
+    );
     switch (mode) {
       case 'matrix': case 'vector': {
         const names = mode === 'matrix' ? ['MatA', 'MatB', 'MatC', 'MatD'] : ['VctA', 'VctB', 'VctC', 'VctD']; const sel = names.includes(matSel) ? matSel : names[0]; const [r, c] = matDims[sel];
@@ -643,66 +682,100 @@ export default function CasioCalculatorPage() {
         const cfg = STAT_TYPES.find(t => t[0] === statType);
         const isGrouped = statType === 'grouped';
         const two = cfg[2] === 'xy';
+        const hasResult = Boolean(result.lines && result.lines.length && !result.error);
+        const showResult = hasResult && !statShowTable;
         return (<>
           <div className="lcd-tabs">
             <span className="chip">{cfg[1]}</span>
-            <button onClick={() => openList('STAT — Loại dữ liệu', STAT_TYPES.map(([k, n]) => ({ label: n, pick: () => { setStatType(k); setResult({ text: '', value: null, error: false, lines: null }); closeOverlay(); } })), 2)} onMouseDown={e => e.preventDefault()}>Đổi loại</button>
-            <button onClick={() => setStatRows(r => r + 5)} onMouseDown={e => e.preventDefault()}>+5 dòng</button>
-            <button onClick={computeMode} onMouseDown={e => e.preventDefault()}>Tính ▸</button>
+            {hasResult ? (
+              showResult ? (
+                <>
+                  <button className="on" onClick={() => setStatShowTable(true)} onMouseDown={e => e.preventDefault()}>✏️ Bảng số liệu</button>
+                  <button onClick={() => openList('STAT — Loại dữ liệu', STAT_TYPES.map(([k, n]) => ({ label: n, pick: () => { setStatType(k); setResult({ text: '', value: null, error: false, lines: null }); setStatShowTable(false); closeOverlay(); } })), 2)} onMouseDown={e => e.preventDefault()}>Đổi loại</button>
+                  <button onClick={computeMode} onMouseDown={e => e.preventDefault()}>🔄 Tính lại</button>
+                </>
+              ) : (
+                <>
+                  <button className="on" onClick={() => setStatShowTable(false)} onMouseDown={e => e.preventDefault()}>📊 Xem kết quả</button>
+                  <button onClick={() => openList('STAT — Loại dữ liệu', STAT_TYPES.map(([k, n]) => ({ label: n, pick: () => { setStatType(k); setResult({ text: '', value: null, error: false, lines: null }); setStatShowTable(false); closeOverlay(); } })), 2)} onMouseDown={e => e.preventDefault()}>Đổi loại</button>
+                  <button onClick={() => setStatRows(r => r + 5)} onMouseDown={e => e.preventDefault()}>+5 dòng</button>
+                  <button onClick={computeMode} onMouseDown={e => e.preventDefault()}>Tính ▸</button>
+                </>
+              )
+            ) : (
+              <>
+                <button onClick={() => openList('STAT — Loại dữ liệu', STAT_TYPES.map(([k, n]) => ({ label: n, pick: () => { setStatType(k); setResult({ text: '', value: null, error: false, lines: null }); setStatShowTable(false); closeOverlay(); } })), 2)} onMouseDown={e => e.preventDefault()}>Đổi loại</button>
+                <button onClick={() => setStatRows(r => r + 5)} onMouseDown={e => e.preventDefault()}>+5 dòng</button>
+                <button className="on" onClick={computeMode} onMouseDown={e => e.preventDefault()}>Tính ▸</button>
+              </>
+            )}
           </div>
-          <div className="lcd-scroll stat-scroll">
-            <table className="lcd-grid stat-grid">
-              <thead>
-                {isGrouped ? (
-                  <tr>
-                    <th className="th-idx">#</th>
-                    <th>[a Cận dưới</th>
-                    <th>b) Cận trên</th>
-                    <th>Tần số m</th>
-                  </tr>
-                ) : (
-                  <tr>
-                    <th className="th-idx">#</th>
-                    <th>x</th>
-                    {two && <th>y</th>}
-                    {setup.freq && <th>Freq</th>}
-                  </tr>
-                )}
-              </thead>
-              <tbody>
-                {isGrouped ? (
-                  Array.from({ length: statRows }, (_, i) => (
-                    <tr key={i}>
-                      <th className="th-idx">{i + 1}</th>
-                      <td><Inp id={`sa-${i}`} ph="a" /></td>
-                      <td><Inp id={`sb-${i}`} ph="b" /></td>
-                      <td><Inp id={`sf-${i}`} ph="1" /></td>
-                    </tr>
-                  ))
-                ) : (
-                  Array.from({ length: statRows }, (_, i) => (
-                    <tr key={i}>
-                      <th className="th-idx">{i + 1}</th>
-                      <td><Inp id={`sx-${i}`} /></td>
-                      {two && <td><Inp id={`sy-${i}`} /></td>}
-                      {setup.freq && <td><Inp id={`sf-${i}`} ph="1" /></td>}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {result.lines && (
-            <div className="lcd-lines stat-result-lines">
+          {showResult ? (
+            <div className="stat-result-container stat-result-lines">
               <div className="stat-res-header">
-                <span>KẾT QUẢ {isGrouped ? 'GHÉP NHÓM' : 'THỐNG KÊ'}</span>
-                <button onClick={() => setResult(r => ({ ...r, lines: null }))} onMouseDown={e => e.preventDefault()}>Ẩn</button>
+                <span className="stat-res-title">📊 KẾT QUẢ {isGrouped ? 'GHÉP NHÓM' : 'THỐNG KÊ'}</span>
+                <button className="stat-edit-btn" onClick={() => setStatShowTable(true)} onMouseDown={e => e.preventDefault()}>✏️ Sửa số liệu</button>
               </div>
               <div className="stat-res-scroll">
-                {result.lines.map((l, i) => (
-                  <div key={i} className="stat-res-row">{l}</div>
-                ))}
+                {result.lines.map((l, i) => {
+                  const eqIdx = l.indexOf('=');
+                  if (eqIdx !== -1) {
+                    const k = l.slice(0, eqIdx).trim();
+                    const v = l.slice(eqIdx + 1).trim();
+                    return (
+                      <div key={i} className="stat-res-row">
+                        <span className="stat-res-key">{k}</span>
+                        <span className="stat-res-eq">=</span>
+                        <span className="stat-res-val">{v}</span>
+                      </div>
+                    );
+                  }
+                  return <div key={i} className="stat-res-row stat-res-banner">{l}</div>;
+                })}
               </div>
+            </div>
+          ) : (
+            <div className="lcd-scroll stat-scroll">
+              <table className="lcd-grid stat-grid">
+                <thead>
+                  {isGrouped ? (
+                    <tr>
+                      <th className="th-idx">#</th>
+                      <th>[a Cận dưới</th>
+                      <th>b) Cận trên</th>
+                      <th>Tần số m</th>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <th className="th-idx">#</th>
+                      <th>x</th>
+                      {two && <th>y</th>}
+                      {setup.freq && <th>Freq</th>}
+                    </tr>
+                  )}
+                </thead>
+                <tbody>
+                  {isGrouped ? (
+                    Array.from({ length: statRows }, (_, i) => (
+                      <tr key={i}>
+                        <th className="th-idx">{i + 1}</th>
+                        <td><Inp id={`sa-${i}`} ph="a" /></td>
+                        <td><Inp id={`sb-${i}`} ph="b" /></td>
+                        <td><Inp id={`sf-${i}`} ph="1" /></td>
+                      </tr>
+                    ))
+                  ) : (
+                    Array.from({ length: statRows }, (_, i) => (
+                      <tr key={i}>
+                        <th className="th-idx">{i + 1}</th>
+                        <td><Inp id={`sx-${i}`} /></td>
+                        {two && <td><Inp id={`sy-${i}`} /></td>}
+                        {setup.freq && <td><Inp id={`sf-${i}`} ph="1" /></td>}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           )}
           {result.error && <div className="lcd-lines is-error">{result.text}</div>}
@@ -730,7 +803,7 @@ export default function CasioCalculatorPage() {
               </div>
               <div className="eqn-sol-list">
                 {result.lines.map((l, i) => (
-                  <div key={i} className="eqn-sol-item">{l}</div>
+                  <div key={i} className="eqn-sol-item" dangerouslySetInnerHTML={{ __html: renderLatex(resultToLatex(l)) }} />
                 ))}
               </div>
             </div>
@@ -840,7 +913,7 @@ export default function CasioCalculatorPage() {
             </div>)}
             {tab === 'history' && (<div className="tab-pane-content history-pane">
               <div className="pane-header"><h3>Lịch sử phép tính</h3>{history.length > 0 && <button className="clear-history-btn" onClick={() => setHistory([])}>Xóa hết</button>}</div>
-              {history.length === 0 ? <p className="empty-history">Chưa có phép tính nào.</p> : (<ol className="history-items-list">{history.map((h, i) => (<li key={i} className="history-item"><button onClick={() => { if (EXPR_MODES.has(mode)) { setFields(f => ({ ...f, expr: h.expr.replace(/^SOLVE /, '') })); setCursor(h.expr.length); } setResult({ text: h.text, value: h.value, error: false, lines: null }); }}><span className="hist-expr">{display(h.expr)}</span><span className="hist-res">= {h.text}</span></button></li>))}</ol>)}
+              {history.length === 0 ? <p className="empty-history">Chưa có phép tính nào.</p> : (<ol className="history-items-list">{history.map((h, i) => (<li key={i} className="history-item"><button onClick={() => { if (EXPR_MODES.has(mode)) { setFields(f => ({ ...f, expr: h.expr.replace(/^SOLVE /, '') })); setCursor(h.expr.length); } setResult({ text: h.text, value: h.value, error: false, lines: null }); }}><span className="hist-expr" dangerouslySetInnerHTML={{ __html: renderLatex(casioToLatex(h.expr)) }} /><span className="hist-res" dangerouslySetInnerHTML={{ __html: '= ' + renderLatex(resultToLatex(h.text)) }} /></button></li>))}</ol>)}
             </div>)}
             {tab === 'memory' && (<div className="tab-pane-content memory-pane"><h3>Bộ nhớ & Biến số</h3>
               <div className="memory-row highlight"><span>Ans</span><strong>{show(ans, makeCtx(), {})}</strong></div>
