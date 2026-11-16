@@ -39,6 +39,9 @@ if __package__:
         list_exams_supabase,
         save_exam_supabase,
         delete_exam_supabase,
+        register_teacher_supabase,
+        login_teacher_supabase,
+        update_teacher_classes_supabase,
     )
 else:
     from services.tikz_renderer import render_tikz
@@ -58,6 +61,9 @@ else:
         list_exams_supabase,
         save_exam_supabase,
         delete_exam_supabase,
+        register_teacher_supabase,
+        login_teacher_supabase,
+        update_teacher_classes_supabase,
     )
 
 MAX_PDF_BYTES = 4 * 1024 * 1024
@@ -763,6 +769,75 @@ async def delete_exam(exam_id: str):
     except Exception as exc:
         logger.exception("Error deleting exam from Supabase")
         raise HTTPException(500, f"Lỗi xóa kỳ thi trên Supabase: {str(exc)}")
+
+
+# ==============================================================
+# Teacher Auth Endpoints
+# ==============================================================
+
+class TeacherRegisterRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    code: str = Field(..., min_length=3, max_length=50)
+    password: str = Field(..., min_length=4, max_length=128)
+    subject: str = "Toán học"
+    school: str = ""
+    classes: List[str] = Field(default_factory=list)
+
+
+class TeacherLoginRequest(BaseModel):
+    code: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+
+
+class TeacherUpdateClassesRequest(BaseModel):
+    teacher_id: str
+    classes: List[str]
+
+
+@app.post("/api/grade/teachers/register")
+async def teacher_register(request: TeacherRegisterRequest):
+    try:
+        teacher = await run_in_threadpool(
+            register_teacher_supabase,
+            request.name, request.code, request.password,
+            request.subject, request.school, request.classes,
+        )
+        return JSONResponse({"success": True, "teacher": teacher})
+    except ValueError as val_err:
+        raise HTTPException(400, str(val_err))
+    except Exception as exc:
+        logger.exception("Error registering teacher")
+        raise HTTPException(500, f"Lỗi đăng ký tài khoản: {str(exc)}")
+
+
+@app.post("/api/grade/teachers/login")
+async def teacher_login(request: TeacherLoginRequest):
+    try:
+        teacher = await run_in_threadpool(
+            login_teacher_supabase,
+            request.code, request.password,
+        )
+        return JSONResponse({"success": True, "teacher": teacher})
+    except ValueError as val_err:
+        raise HTTPException(401, str(val_err))
+    except Exception as exc:
+        logger.exception("Error logging in teacher")
+        raise HTTPException(500, f"Lỗi đăng nhập: {str(exc)}")
+
+
+@app.patch("/api/grade/teachers/classes")
+async def teacher_update_classes(request: TeacherUpdateClassesRequest):
+    try:
+        ok = await run_in_threadpool(
+            update_teacher_classes_supabase,
+            request.teacher_id, request.classes,
+        )
+        if not ok:
+            raise HTTPException(400, "Không thể cập nhật danh sách lớp.")
+        return JSONResponse({"success": True})
+    except Exception as exc:
+        logger.exception("Error updating teacher classes")
+        raise HTTPException(500, f"Lỗi cập nhật lớp: {str(exc)}")
 
 
 if __name__ == "__main__":

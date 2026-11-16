@@ -7,8 +7,10 @@ and Supabase cloud synchronization for multi-exam management.
 """
 
 from io import BytesIO
+import hashlib
 import json
 import os
+import secrets
 from typing import Any, Dict, List, Optional
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -386,31 +388,32 @@ def export_gradebook_excel(
 # ==============================================================
 
 def list_exams_supabase(teacher_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    """List all saved exams from Supabase table grade_exams, optionally filtered by teacher_id."""
+    """List saved exams from Supabase table grade_exams, strictly filtered by teacher_id."""
     url, key = get_supabase_config()
     if not url or not key:
         return []
 
     headers = {'apikey': key, 'Authorization': f'Bearer {key}'}
     try:
-        r = requests.get(
-            f'{url}/rest/v1/grade_exams?select=*&order=updated_at.desc',
-            headers=headers,
-            timeout=10
-        )
-        if r.status_code == 200:
-            exams = r.json()
-            if teacher_id:
-                filtered = []
-                for ex in exams:
-                    cfg = ex.get('config') or {}
-                    ex_tid = ex.get('teacher_id') or cfg.get('teacher_id')
-                    # Include if teacher matches, or if exam is unassigned/public
-                    if not ex_tid or ex_tid == teacher_id:
-                        filtered.append(ex)
-                return filtered
-            return exams
-        return []
+        if teacher_id:
+            # Query strictly for this teacher's exams
+            r = requests.get(
+                f'{url}/rest/v1/grade_exams?config->>teacher_id=eq.{teacher_id}&order=updated_at.desc',
+                headers=headers,
+                timeout=10
+            )
+            if r.status_code == 200:
+                return r.json()
+            return []
+        else:
+            r = requests.get(
+                f'{url}/rest/v1/grade_exams?select=*&order=updated_at.desc',
+                headers=headers,
+                timeout=10
+            )
+            if r.status_code == 200:
+                return r.json()
+            return []
     except Exception:
         return []
 
@@ -490,3 +493,198 @@ def delete_exam_supabase(exam_id: str) -> bool:
         timeout=10
     )
     return r.ok
+
+
+# ==============================================================
+# Teacher Auth Functions (Supabase Auth)
+# ==============================================================
+
+def register_teacher_supabase(
+    name: str,
+    code: str,
+    password: str,
+    subject: str = 'Toán học',
+    school: str = '',
+    classes: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    Register a teacher account via Supabase Auth (admin user creation with email_confirm: True).
+    Supports custom teacher codes/usernames or standard email addresses.
+    """
+    url, service_key = get_supabase_config()
+    if not url or not service_key:
+        raise ValueError("Chưa cấu hình SUPABASE_URL hoặc SUPABASE_SECRET_KEY.")
+
+    name = name.strip()
+    code = code.strip().lower()
+    if not name:
+        raise ValueError("Vui lòng nhập họ và tên giáo viên.")
+    if not code:
+        raise ValueError("Vui lòng nhập mã giáo viên hoặc email.")
+    if len(password) < 6:
+        raise ValueError("Mật khẩu phải có ít nhất 6 ký tự.")
+
+    email = code if '@' in code else f"{code}@gv.local"
+    clean_classes = [c.strip().upper() for c in (classes or ['12A1', '12A2']) if c.strip()]
+    if not clean_classes:
+        clean_classes = ['12A1', '12A2']
+
+    headers = {
+        'apikey': service_key,
+        'Authorization': f'Bearer {service_key}',
+        'Content-Type': 'application/json',
+    }
+
+    payload = {
+        'email': email,
+        'password': password,
+        'email_confirm': True,
+        'user_metadata': {
+            'full_name': name,
+            'teacher_code': code,
+            'subject': subject.strip() or 'Toán học',
+            'school': school.strip(),
+            'classes': clean_classes,
+        }
+    }
+
+    r = requests.post(f'{url}/auth/v1/admin/users', headers=headers, json=payload, timeout=12)
+    if not r.ok:
+        err_text = r.text
+        if 'already been registered' in err_text or 'already registered' in err_text:
+            raise ValueError(f"Mã giáo viên / Email '{code}' đã được đăng ký. Vui lòng đăng nhập hoặc chọn mã khác.")
+        raise ValueError(f"Lỗi đăng ký ({r.status_code}): {err_text[:200]}")
+
+    user_data = r.json()
+    user_id = user_data.get('id')
+
+    # Also record in teacher_profiles if table exists
+    try:
+        requests.post(
+            f'{url}/rest/v1/teacher_profiles',
+            headers={
+                'apikey': service_key,
+                'Authorization': f'Bearer {service_key}',
+                'Content-Type': 'application/json',
+                'Prefer': 'resolution=merge-duplicates'
+            },
+            json={'user_id': user_id, 'full_name': name},
+            timeout=5
+        )
+    except Exception:
+        pass
+
+    return {
+        'id': user_id,
+        'name': name,
+        'code': code,
+        'email': email,
+        'subject': subject.strip() or 'Toán học',
+        'school': school.strip(),
+        'classes': clean_classes,
+    }
+
+
+def login_teacher_supabase(code: str, password: str) -> Dict[str, Any]:
+    """
+    Authenticate teacher against Supabase Auth.
+    Supports logging in via teacher code or email.
+    """
+    url, service_key = get_supabase_config()
+    anon_key = os.getenv('SUPABASE_ANON_KEY', '').strip() or service_key
+    if not url or not service_key:
+        raise ValueError("Chưa cấu hình SUPABASE_URL hoặc SUPABASE_SECRET_KEY.")
+
+    code = code.strip().lower()
+    if not code:
+        raise ValueError("Vui lòng nhập mã giáo viên hoặc email.")
+    if not password:
+        raise ValueError("Vui lòng nhập mật khẩu.")
+
+    email = code if '@' in code else f"{code}@gv.local"
+    login_payload = {
+        'email': email,
+        'password': password,
+    }
+
+    r_login = requests.post(
+        f'{url}/auth/v1/token?grant_type=password',
+        headers={'apikey': anon_key, 'Content-Type': 'application/json'},
+        json=login_payload,
+        timeout=10,
+    )
+
+    # If not ok and code had no @, search admin users to match teacher_code in metadata
+    if not r_login.ok and '@' not in code:
+        try:
+            r_users = requests.get(
+                f'{url}/auth/v1/admin/users',
+                headers={'apikey': service_key, 'Authorization': f'Bearer {service_key}'},
+                timeout=8
+            )
+            if r_users.ok:
+                all_users = r_users.json().get('users', [])
+                for u in all_users:
+                    meta = u.get('user_metadata', {})
+                    if meta.get('teacher_code', '').lower() == code:
+                        matched_email = u.get('email')
+                        if matched_email:
+                            login_payload = {'email': matched_email, 'password': password}
+                            r_login = requests.post(
+                                f'{url}/auth/v1/token?grant_type=password',
+                                headers={'apikey': anon_key, 'Content-Type': 'application/json'},
+                                json=login_payload,
+                                timeout=10,
+                            )
+                            break
+        except Exception:
+            pass
+
+    if not r_login.ok:
+        raise ValueError("Mã giáo viên / email hoặc mật khẩu không chính xác. Vui lòng thử lại.")
+
+    login_res = r_login.json()
+    user = login_res.get('user', {})
+    meta = user.get('user_metadata', {})
+
+    return {
+        'id': user.get('id'),
+        'name': meta.get('full_name') or user.get('email', '').split('@')[0] or 'Giáo viên',
+        'code': meta.get('teacher_code') or user.get('email', '').split('@')[0],
+        'email': user.get('email'),
+        'subject': meta.get('subject', 'Toán học'),
+        'school': meta.get('school', ''),
+        'classes': meta.get('classes', ['12A1', '12A2', '12A3']),
+        'access_token': login_res.get('access_token'),
+    }
+
+
+def update_teacher_classes_supabase(teacher_id: str, classes: List[str]) -> bool:
+    """Update teacher classes in Supabase Auth user_metadata."""
+    url, service_key = get_supabase_config()
+    if not url or not service_key:
+        return False
+
+    headers = {
+        'apikey': service_key,
+        'Authorization': f'Bearer {service_key}',
+        'Content-Type': 'application/json',
+    }
+    clean_classes = [c.strip().upper() for c in classes if c.strip()]
+
+    try:
+        r_user = requests.get(f'{url}/auth/v1/admin/users/{teacher_id}', headers=headers, timeout=8)
+        existing_meta = {}
+        if r_user.ok:
+            existing_meta = r_user.json().get('user_metadata', {})
+        existing_meta['classes'] = clean_classes
+
+        r_patch = requests.put(
+            f'{url}/auth/v1/admin/users/{teacher_id}',
+            headers=headers,
+            json={'user_metadata': existing_meta},
+            timeout=8
+        )
+        return r_patch.ok
+    except Exception:
+        return False

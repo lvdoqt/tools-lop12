@@ -5,7 +5,7 @@ import {
   evaluate, solveEquation, freeVariables, CONSTANTS, CONV_GROUPS, BASES, isNum, isC, CasioError,
 } from '../lib/casio/engine.js';
 import { formatValue, fmtReal, fmtComplex } from '../lib/casio/format.js';
-import { casioToLatex, resultToLatex, renderLatex } from '../lib/casio/latex.js';
+import { casioToLatex, resultToLatex, renderLatex, moveCursorSemantic } from '../lib/casio/latex.js';
 import * as M from '../lib/casio/modes.js';
 
 /* ====================== static definitions ====================== */
@@ -232,9 +232,15 @@ export default function CasioCalculatorPage() {
   }, [focus, mode, cursor, insertMode]);
   const backspace = useCallback(() => {
     if (focus === 'expr' && EXPR_MODES.has(mode)) {
-      if (cursor <= 0) return; setFields(f => ({ ...f, expr: (f.expr || '').slice(0, cursor - 1) + (f.expr || '').slice(cursor) })); setCursor(c => c - 1);
+      if (cursor <= 0) return;
+      const expr = fields.expr || '';
+      // Find the previous semantic stop to determine how many chars to delete
+      const prevStop = moveCursorSemantic(expr, cursor, -1);
+      const deleteCount = cursor - prevStop;
+      setFields(f => ({ ...f, expr: (f.expr || '').slice(0, cursor - deleteCount) + (f.expr || '').slice(cursor) }));
+      setCursor(c => c - deleteCount);
     } else setFields(f => ({ ...f, [focus]: (f[focus] || '').slice(0, -1) }));
-  }, [focus, mode, cursor]);
+  }, [focus, mode, cursor, fields.expr]);
 
   /* ---- finish: record result ---- */
   const finish = useCallback((value, ctx, srcText, extra = {}) => {
@@ -558,7 +564,7 @@ export default function CasioCalculatorPage() {
   useEffect(() => {
     const onKey = e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return; const tag = e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') { if (e.key === 'Enter') { e.preventDefault(); press('equal'); } return; }
-      if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(Number(e.key)); } else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); press('equal'); } else if (e.key === 'Backspace') { e.preventDefault(); press('del'); } else if (e.key === 'Escape') { e.preventDefault(); press('ac'); } else if (e.key === '+') { e.preventDefault(); press('add'); } else if (e.key === '-') { e.preventDefault(); press('sub'); } else if (e.key === '*') { e.preventDefault(); press('mul'); } else if (e.key === '/') { e.preventDefault(); press('div'); } else if (e.key === '(') { e.preventDefault(); press('lp'); } else if (e.key === ')') { e.preventDefault(); press('rp'); } else if (e.key === '.') { e.preventDefault(); press('dot'); } else if (e.key === '^') { e.preventDefault(); press('pow'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setCursor(c => Math.max(0, c - 1)); } else if (e.key === 'ArrowRight') { e.preventDefault(); setCursor(c => Math.min((fields.expr || '').length, c + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); replay(1); } else if (e.key === 'ArrowDown') { e.preventDefault(); replay(-1); } else if (e.key === ',') { e.preventDefault(); insert(','); } else if (/^[A-Fa-fxy]$/.test(e.key) && EXPR_MODES.has(mode)) { e.preventDefault(); insert(/^[a-f]$/.test(e.key) ? e.key.toUpperCase() : e.key); }
+      if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(Number(e.key)); } else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); press('equal'); } else if (e.key === 'Backspace') { e.preventDefault(); press('del'); } else if (e.key === 'Escape') { e.preventDefault(); press('ac'); } else if (e.key === '+') { e.preventDefault(); press('add'); } else if (e.key === '-') { e.preventDefault(); press('sub'); } else if (e.key === '*') { e.preventDefault(); press('mul'); } else if (e.key === '/') { e.preventDefault(); press('div'); } else if (e.key === '(') { e.preventDefault(); press('lp'); } else if (e.key === ')') { e.preventDefault(); press('rp'); } else if (e.key === '.') { e.preventDefault(); press('dot'); } else if (e.key === '^') { e.preventDefault(); press('pow'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setCursor(c => moveCursorSemantic(fields.expr || '', c, -1)); } else if (e.key === 'ArrowRight') { e.preventDefault(); setCursor(c => moveCursorSemantic(fields.expr || '', c, +1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); replay(1); } else if (e.key === 'ArrowDown') { e.preventDefault(); replay(-1); } else if (e.key === ',') { e.preventDefault(); insert(','); } else if (/^[A-Fa-fxy]$/.test(e.key) && EXPR_MODES.has(mode)) { e.preventDefault(); insert(/^[a-f]$/.test(e.key) ? e.key.toUpperCase() : e.key); }
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   });
@@ -947,9 +953,9 @@ export default function CasioCalculatorPage() {
                 <div className="nav-side-col">{renderKey('shift')}{renderKey('alpha')}</div>
                 <div className="replay-disc-container"><div className="replay-metallic-wheel">
                   <button className="replay-arrow-btn arrow-up" onClick={() => { click(sound); replay(1); }} aria-label="Replay Up" onMouseDown={e => e.preventDefault()}>▲</button>
-                  <button className="replay-arrow-btn arrow-left" onClick={() => { click(sound); setCursor(c => Math.max(0, c - 1)); }} aria-label="Replay Left" onMouseDown={e => e.preventDefault()}>◄</button>
+                  <button className="replay-arrow-btn arrow-left" onClick={() => { click(sound); setCursor(c => moveCursorSemantic(exprText, c, -1)); }} aria-label="Replay Left" onMouseDown={e => e.preventDefault()}>◄</button>
                   <div className="replay-center-hub"><span>REPLAY</span></div>
-                  <button className="replay-arrow-btn arrow-right" onClick={() => { click(sound); setCursor(c => Math.min(exprText.length, c + 1)); }} aria-label="Replay Right" onMouseDown={e => e.preventDefault()}>►</button>
+                  <button className="replay-arrow-btn arrow-right" onClick={() => { click(sound); setCursor(c => moveCursorSemantic(exprText, c, +1)); }} aria-label="Replay Right" onMouseDown={e => e.preventDefault()}>►</button>
                   <button className="replay-arrow-btn arrow-down" onClick={() => { click(sound); replay(-1); }} aria-label="Replay Down" onMouseDown={e => e.preventDefault()}>▼</button>
                 </div></div>
                 <div className="nav-side-col">{renderKey('menu')}{renderKey('on')}</div>

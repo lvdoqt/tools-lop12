@@ -36,71 +36,34 @@ import {
 } from '../lib/omrDetector';
 import './GradePage.css';
 
-const STORAGE_TEACHERS_KEY = 'grade_teachers_v2';
-const STORAGE_CURRENT_TEACHER_ID_KEY = 'grade_current_teacher_id_v2';
-const STORAGE_EXAMS_KEY = 'grade_exams_list_v2';
-const STORAGE_CURRENT_EXAM_ID_KEY = 'grade_current_exam_id_v2';
-
-const DEFAULT_TEACHER = {
-  id: 'gv_demo_01',
-  name: 'Thầy Nguyễn Văn Nam',
-  code: 'namnv',
-  subject: 'Toán học',
-  school: 'THPT',
-  classes: ['12A1', '12A2', '12A3'],
-  createdAt: '2026-09-01T00:00:00.000Z',
-};
-
-const DEFAULT_EXAM = {
-  id: 'default-exam',
-  title: 'Toán 12 — Kiểm tra trắc nghiệm 2025',
-  sheet_type: '2025_math',
-  teacher_id: 'gv_demo_01',
-  teacher_name: 'Thầy Nguyễn Văn Nam',
-  config: { maxP1: 12, maxP2: 4, maxP3: 6, teacher_id: 'gv_demo_01', teacher_name: 'Thầy Nguyễn Văn Nam' },
-  answer_keys: {},
-  submissions: [],
-  updated_at: new Date().toISOString(),
-};
+const STORAGE_AUTH_TEACHER_KEY = 'grade_auth_teacher_v3';
+const getTeacherExamStorageKey = (teacherId) => `grade_exams_list_t_${teacherId || 'none'}`;
+const getTeacherExamIdStorageKey = (teacherId) => `grade_current_exam_id_t_${teacherId || 'none'}`;
 
 export default function GradePage() {
   const [activeTab, setActiveTab] = useState('scan');
 
-  // Teacher Management State
-  const [teachers, setTeachers] = useState(() => {
+  // Teacher Management State via Supabase
+  const [currentTeacher, setCurrentTeacher] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_TEACHERS_KEY);
-      if (saved) {
-        const list = JSON.parse(saved);
-        if (Array.isArray(list) && list.length > 0) return list;
-      }
+      const saved = localStorage.getItem(STORAGE_AUTH_TEACHER_KEY);
+      if (saved) return JSON.parse(saved);
     } catch {}
-    return [DEFAULT_TEACHER];
+    return null;
   });
 
-  const [currentTeacherId, setCurrentTeacherId] = useState(() => {
-    try {
-      const savedId = localStorage.getItem(STORAGE_CURRENT_TEACHER_ID_KEY);
-      if (savedId) return savedId;
-    } catch {}
-    return DEFAULT_TEACHER.id;
-  });
-
-  const currentTeacher = useMemo(() => {
-    return teachers.find(t => t.id === currentTeacherId) || teachers[0] || null;
-  }, [teachers, currentTeacherId]);
-
-  // Persist teachers
+  // Persist current teacher session
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_TEACHERS_KEY, JSON.stringify(teachers));
-      if (currentTeacherId) {
-        localStorage.setItem(STORAGE_CURRENT_TEACHER_ID_KEY, currentTeacherId);
+      if (currentTeacher) {
+        localStorage.setItem(STORAGE_AUTH_TEACHER_KEY, JSON.stringify(currentTeacher));
+      } else {
+        localStorage.removeItem(STORAGE_AUTH_TEACHER_KEY);
       }
     } catch (e) {
-      console.warn('Could not save teachers to localStorage:', e);
+      console.warn('Could not save teacher session:', e);
     }
-  }, [teachers, currentTeacherId]);
+  }, [currentTeacher]);
 
   // Classes of current teacher
   const teacherClasses = useMemo(() => {
@@ -117,70 +80,75 @@ export default function GradePage() {
     }
   }, [teacherClasses, selectedClass]);
 
-  // Teacher Modals state
+  // Teacher Modals and Auth State
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authTab, setAuthTab] = useState('login'); // 'login' | 'register'
-  const [isClassManagerOpen, setIsClassManagerOpen] = useState(false);
-  const [newClassInput, setNewClassInput] = useState('');
-
-  // Register Form State
+  const [loginCode, setLoginCode] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [regName, setRegName] = useState('');
   const [regCode, setRegCode] = useState('');
+  const [regPassword, setRegPassword] = useState('');
   const [regSubject, setRegSubject] = useState('Toán học');
   const [regSchool, setRegSchool] = useState('');
   const [regClasses, setRegClasses] = useState('12A1, 12A2, 12A3');
+  const [authError, setAuthError] = useState(null);
+  const [authSuccess, setAuthSuccess] = useState(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
 
-  // Exams List Management
+  const [isClassManagerOpen, setIsClassManagerOpen] = useState(false);
+  const [newClassInput, setNewClassInput] = useState('');
+
+  // Exams List Management - strictly scoped to current teacher
   const [exams, setExams] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_EXAMS_KEY);
-      if (saved) {
-        const list = JSON.parse(saved);
-        if (Array.isArray(list) && list.length > 0) return list;
+      const savedTeacher = localStorage.getItem(STORAGE_AUTH_TEACHER_KEY);
+      const parsedTeacher = savedTeacher ? JSON.parse(savedTeacher) : null;
+      if (parsedTeacher?.id) {
+        const saved = localStorage.getItem(getTeacherExamStorageKey(parsedTeacher.id));
+        if (saved) {
+          const list = JSON.parse(saved);
+          if (Array.isArray(list) && list.length > 0) return list;
+        }
       }
-    } catch {
-      // fallback
-    }
-    return [DEFAULT_EXAM];
+    } catch {}
+    return [];
   });
 
-  // Filter exams by current teacher
   const teacherExams = useMemo(() => {
-    if (!currentTeacher) return exams;
-    const list = exams.filter(e => !e.teacher_id || e.teacher_id === currentTeacher.id);
-    return list.length > 0 ? list : [
-      {
-        id: `exam_${currentTeacher.id}_default`,
-        title: `${currentTeacher.subject || 'Toán'} — Kiểm tra trắc nghiệm 2025`,
-        sheet_type: '2025_math',
-        teacher_id: currentTeacher.id,
-        teacher_name: currentTeacher.name,
-        config: { maxP1: 12, maxP2: 4, maxP3: 6, teacher_id: currentTeacher.id, teacher_name: currentTeacher.name },
-        answer_keys: {},
-        submissions: [],
-        updated_at: new Date().toISOString(),
-      }
-    ];
+    if (!currentTeacher) return [];
+    return exams;
   }, [exams, currentTeacher]);
 
   const [currentExamId, setCurrentExamId] = useState(() => {
     try {
-      const savedId = localStorage.getItem(STORAGE_CURRENT_EXAM_ID_KEY);
-      if (savedId && exams.some(e => e.id === savedId)) return savedId;
-    } catch {
-      // fallback
-    }
-    return exams[0]?.id || DEFAULT_EXAM.id;
+      const savedTeacher = localStorage.getItem(STORAGE_AUTH_TEACHER_KEY);
+      const parsedTeacher = savedTeacher ? JSON.parse(savedTeacher) : null;
+      if (parsedTeacher?.id) {
+        const savedId = localStorage.getItem(getTeacherExamIdStorageKey(parsedTeacher.id));
+        if (savedId) return savedId;
+      }
+    } catch {}
+    return '';
   });
 
   // Current active exam object
   const currentExam = useMemo(() => {
-    return teacherExams.find(e => e.id === currentExamId) || teacherExams[0] || DEFAULT_EXAM;
-  }, [teacherExams, currentExamId]);
+    return teacherExams.find(e => e.id === currentExamId) || teacherExams[0] || {
+      id: 'default-exam',
+      title: `${currentTeacher?.subject || 'Toán'} — Kiểm tra trắc nghiệm 2025`,
+      sheet_type: '2025_math',
+      teacher_id: currentTeacher?.id,
+      teacher_name: currentTeacher?.name,
+      config: { maxP1: 12, maxP2: 4, maxP3: 6, teacher_id: currentTeacher?.id, teacher_name: currentTeacher?.name },
+      answer_keys: {},
+      submissions: [],
+      updated_at: new Date().toISOString(),
+    };
+  }, [teacherExams, currentExamId, currentTeacher]);
 
   useEffect(() => {
-    if (!teacherExams.some(e => e.id === currentExamId)) {
-      setCurrentExamId(teacherExams[0]?.id || DEFAULT_EXAM.id);
+    if (teacherExams.length > 0 && !teacherExams.some(e => e.id === currentExamId)) {
+      setCurrentExamId(teacherExams[0].id);
     }
   }, [teacherExams, currentExamId]);
 
@@ -194,15 +162,84 @@ export default function GradePage() {
   // Class filter in Gradebook tab
   const [classFilter, setClassFilter] = useState('all');
 
-  // Save exams list to localStorage
+  // Save exams list to localStorage (scoped to teacher)
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_EXAMS_KEY, JSON.stringify(exams));
-      localStorage.setItem(STORAGE_CURRENT_EXAM_ID_KEY, currentExamId);
-    } catch (e) {
-      console.warn('Could not save exams to localStorage:', e);
+    if (currentTeacher?.id && exams.length > 0) {
+      try {
+        localStorage.setItem(getTeacherExamStorageKey(currentTeacher.id), JSON.stringify(exams));
+        if (currentExamId) {
+          localStorage.setItem(getTeacherExamIdStorageKey(currentTeacher.id), currentExamId);
+        }
+      } catch (e) {
+        console.warn('Could not save exams to localStorage:', e);
+      }
     }
-  }, [exams, currentExamId]);
+  }, [exams, currentExamId, currentTeacher?.id]);
+
+  // Load teacher exams from Supabase Cloud
+  const loadTeacherExams = async (teacherObj) => {
+    const t = teacherObj || currentTeacher;
+    if (!t?.id) return;
+    setCloudStatus('Đang tải danh sách kỳ thi từ Supabase…');
+    try {
+      const cloudExams = await api.listExamsCloud(t.id);
+      if (cloudExams && cloudExams.length > 0) {
+        const normalized = cloudExams.map(ce => ({
+          id: ce.id,
+          title: ce.title,
+          sheet_type: ce.sheet_type || '2025_math',
+          teacher_id: t.id,
+          teacher_name: t.name,
+          config: ce.config || { maxP1: 12, maxP2: 4, maxP3: 6, teacher_id: t.id, teacher_name: t.name },
+          answer_keys: ce.answer_keys || {},
+          submissions: ce.submissions || [],
+          updated_at: ce.updated_at || new Date().toISOString(),
+        }));
+        setExams(normalized);
+        setCurrentExamId(normalized[0].id);
+        setCloudStatus(`✓ Đã đồng bộ ${normalized.length} kỳ thi từ Supabase!`);
+      } else {
+        // Check if local cache exists
+        const localSaved = localStorage.getItem(getTeacherExamStorageKey(t.id));
+        let list = null;
+        try {
+          if (localSaved) list = JSON.parse(localSaved);
+        } catch {}
+
+        if (Array.isArray(list) && list.length > 0) {
+          setExams(list);
+          setCurrentExamId(list[0].id);
+        } else {
+          const starterExam = {
+            id: 'exam_' + Date.now(),
+            title: `${t.subject || 'Toán'} — Kiểm tra trắc nghiệm 2025`,
+            sheet_type: '2025_math',
+            teacher_id: t.id,
+            teacher_name: t.name,
+            config: { maxP1: 12, maxP2: 4, maxP3: 6, teacher_id: t.id, teacher_name: t.name },
+            answer_keys: {},
+            submissions: [],
+            updated_at: new Date().toISOString(),
+          };
+          setExams([starterExam]);
+          setCurrentExamId(starterExam.id);
+          api.saveExamCloud(starterExam).catch(() => {});
+        }
+        setCloudStatus(null);
+      }
+    } catch (err) {
+      console.warn('Error loading exams:', err);
+      setCloudStatus(`⚠️ ${err.message}`);
+    } finally {
+      setTimeout(() => setCloudStatus(null), 3500);
+    }
+  };
+
+  useEffect(() => {
+    if (currentTeacher?.id) {
+      loadTeacherExams(currentTeacher);
+    }
+  }, [currentTeacher?.id]);
 
   // Update current exam helper
   const updateCurrentExam = (updater) => {
@@ -220,64 +257,102 @@ export default function GradePage() {
     }));
   };
 
-  // Teacher Actions
-  const handleLoginTeacher = (targetId) => {
-    const t = teachers.find(item => item.id === targetId);
-    if (!t) return;
-    setCurrentTeacherId(t.id);
-    setSelectedClass(t.classes?.[0] || '12A1');
-    setClassFilter('all');
-    setIsAuthModalOpen(false);
-  };
-
-  const handleRegisterTeacher = (e) => {
+  // Teacher Auth Handlers
+  const handleLoginSubmit = async (e) => {
     if (e) e.preventDefault();
-    if (!regName.trim()) {
-      alert('Vui lòng nhập Họ và tên giáo viên.');
+    if (!loginCode.trim()) {
+      setAuthError('Vui lòng nhập Mã giáo viên hoặc Email.');
       return;
     }
-    const classList = regClasses
-      .split(',')
-      .map(c => c.trim().toUpperCase())
-      .filter(Boolean);
-    const finalClasses = classList.length > 0 ? classList : ['12A1', '12A2'];
-
-    const newT = {
-      id: 'gv_' + Date.now().toString(36),
-      name: regName.trim(),
-      code: regCode.trim() || regName.trim().toLowerCase().replace(/\s+/g, ''),
-      subject: regSubject.trim() || 'Toán học',
-      school: regSchool.trim(),
-      classes: finalClasses,
-      createdAt: new Date().toISOString(),
-    };
-
-    setTeachers(prev => [newT, ...prev]);
-    setCurrentTeacherId(newT.id);
-    setSelectedClass(finalClasses[0]);
-    setClassFilter('all');
-    setIsAuthModalOpen(false);
-
-    const starterExam = {
-      id: 'exam_' + Date.now(),
-      title: `${newT.subject} — Kiểm tra 2025`,
-      sheet_type: '2025_math',
-      teacher_id: newT.id,
-      teacher_name: newT.name,
-      config: { maxP1: 12, maxP2: 4, maxP3: 6, teacher_id: newT.id, teacher_name: newT.name },
-      answer_keys: {},
-      submissions: [],
-      updated_at: new Date().toISOString(),
-    };
-    setExams(prev => [starterExam, ...prev]);
-    setCurrentExamId(starterExam.id);
-
-    setRegName('');
-    setRegCode('');
-    setRegSchool('');
+    if (!loginPassword) {
+      setAuthError('Vui lòng nhập Mật khẩu.');
+      return;
+    }
+    try {
+      setIsAuthLoading(true);
+      setAuthError(null);
+      const res = await api.loginTeacher({
+        code: loginCode.trim(),
+        password: loginPassword,
+      });
+      if (res.teacher) {
+        setCurrentTeacher(res.teacher);
+        setSelectedClass(res.teacher.classes?.[0] || '12A1');
+        setLoginPassword('');
+        setAuthError(null);
+        setIsAuthModalOpen(false);
+        await loadTeacherExams(res.teacher);
+      }
+    } catch (err) {
+      setAuthError(err.message || 'Đăng nhập không thành công.');
+    } finally {
+      setIsAuthLoading(false);
+    }
   };
 
-  const handleAddClass = (className) => {
+  const handleRegisterSubmit = async (e) => {
+    if (e) e.preventDefault();
+    if (!regName.trim()) {
+      setAuthError('Vui lòng nhập Họ và tên giáo viên.');
+      return;
+    }
+    if (!regCode.trim()) {
+      setAuthError('Vui lòng nhập Mã giáo viên hoặc Email.');
+      return;
+    }
+    if (!regPassword || regPassword.length < 6) {
+      setAuthError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
+
+    try {
+      setIsAuthLoading(true);
+      setAuthError(null);
+      const classList = regClasses
+        .split(',')
+        .map(c => c.trim().toUpperCase())
+        .filter(Boolean);
+      const finalClasses = classList.length > 0 ? classList : ['12A1', '12A2'];
+
+      const res = await api.registerTeacher({
+        name: regName.trim(),
+        code: regCode.trim(),
+        password: regPassword,
+        subject: regSubject.trim() || 'Toán học',
+        school: regSchool.trim(),
+        classes: finalClasses,
+      });
+
+      if (res.teacher) {
+        setAuthSuccess('Đăng ký tài khoản giáo viên thành công!');
+        setCurrentTeacher(res.teacher);
+        setSelectedClass(finalClasses[0]);
+        setRegPassword('');
+        setAuthError(null);
+        setIsAuthModalOpen(false);
+        await loadTeacherExams(res.teacher);
+      }
+    } catch (err) {
+      setAuthError(err.message || 'Đăng ký không thành công.');
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  const handleLogoutTeacher = () => {
+    if (confirm(`Bạn có chắc muốn đăng xuất khỏi tài khoản của "${currentTeacher?.name}"?`)) {
+      stopCamera();
+      setCurrentTeacher(null);
+      setCurrentResult(null);
+      setExams([]);
+      setLoginPassword('');
+      setAuthError(null);
+      setAuthSuccess(null);
+      setIsAuthModalOpen(false);
+    }
+  };
+
+  const handleAddClass = async (className) => {
     const clean = className.trim().toUpperCase();
     if (!clean) return;
     if (teacherClasses.includes(clean)) {
@@ -285,16 +360,17 @@ export default function GradePage() {
       return;
     }
     const updated = [...teacherClasses, clean];
-    setTeachers(prev => prev.map(t => {
-      if (t.id === currentTeacher.id) {
-        return { ...t, classes: updated };
-      }
-      return t;
-    }));
+    const updatedTeacher = { ...currentTeacher, classes: updated };
+    setCurrentTeacher(updatedTeacher);
     setSelectedClass(clean);
+    try {
+      await api.updateTeacherClasses(currentTeacher.id, updated);
+    } catch (e) {
+      console.warn('Could not sync classes to Supabase:', e);
+    }
   };
 
-  const handleDeleteClass = (className) => {
+  const handleDeleteClass = async (className) => {
     if (teacherClasses.length <= 1) {
       alert('Phải giữ lại ít nhất 1 lớp trong danh sách.');
       return;
@@ -306,14 +382,15 @@ export default function GradePage() {
     }
     if (confirm(msg)) {
       const updated = teacherClasses.filter(c => c !== className);
-      setTeachers(prev => prev.map(t => {
-        if (t.id === currentTeacher.id) {
-          return { ...t, classes: updated };
-        }
-        return t;
-      }));
+      const updatedTeacher = { ...currentTeacher, classes: updated };
+      setCurrentTeacher(updatedTeacher);
       if (selectedClass === className) {
         setSelectedClass(updated[0]);
+      }
+      try {
+        await api.updateTeacherClasses(currentTeacher.id, updated);
+      } catch (e) {
+        console.warn('Could not sync classes to Supabase:', e);
       }
     }
   };
@@ -353,16 +430,23 @@ export default function GradePage() {
   };
 
   // Delete Current Exam
-  const handleDeleteCurrentExam = () => {
+  const handleDeleteCurrentExam = async () => {
     if (teacherExams.length <= 1) {
       alert('Phải giữ lại ít nhất 1 kỳ thi trong hệ thống của thầy/cô.');
       return;
     }
     if (confirm(`Bạn có chắc muốn xóa kỳ thi "${currentExam.title}" và toàn bộ dữ liệu bài chấm của nó?`)) {
-      const remaining = exams.filter(e => e.id !== currentExam.id);
+      const targetId = currentExam.id;
+      const remaining = exams.filter(e => e.id !== targetId);
       setExams(remaining);
-      const remainingTeacher = remaining.filter(e => !e.teacher_id || e.teacher_id === currentTeacher.id);
-      setCurrentExamId(remainingTeacher[0]?.id || remaining[0]?.id);
+      setCurrentExamId(remaining[0]?.id || '');
+      if (!targetId.startsWith('exam_')) {
+        try {
+          await api.deleteExamCloud(targetId);
+        } catch (e) {
+          console.warn('Could not delete from Supabase:', e);
+        }
+      }
     }
   };
 
@@ -396,42 +480,8 @@ export default function GradePage() {
 
   // Load / Sync from Supabase Cloud
   const handleLoadFromCloud = async () => {
-    try {
-      setCloudStatus('Đang tải danh sách từ Supabase…');
-      const cloudExams = await api.listExamsCloud(currentTeacher?.id);
-      if (!cloudExams || cloudExams.length === 0) {
-        alert(`Chưa có kỳ thi nào của giáo viên "${currentTeacher?.name}" trên Supabase Cloud.`);
-        setCloudStatus(null);
-        return;
-      }
-
-      // Merge cloud exams with local exams by ID
-      setExams(prev => {
-        const merged = [...prev];
-        cloudExams.forEach(ce => {
-          const idx = merged.findIndex(m => m.id === ce.id || (m.title === ce.title && (m.teacher_id === ce.teacher_id || !m.teacher_id)));
-          const normalized = {
-            id: ce.id,
-            title: ce.title,
-            sheet_type: ce.sheet_type || '2025_math',
-            teacher_id: ce.teacher_id || ce.config?.teacher_id || currentTeacher?.id,
-            teacher_name: ce.teacher_name || ce.config?.teacher_name || currentTeacher?.name,
-            config: ce.config || { maxP1: 12, maxP2: 4, maxP3: 6 },
-            answer_keys: ce.answer_keys || {},
-            submissions: ce.submissions || [],
-            updated_at: ce.updated_at || new Date().toISOString(),
-          };
-          if (idx !== -1) merged[idx] = normalized;
-          else merged.push(normalized);
-        });
-        return merged;
-      });
-
-      setCloudStatus(`✓ Đã đồng bộ ${cloudExams.length} kỳ thi của Thầy/Cô từ Supabase Cloud!`);
-      setTimeout(() => setCloudStatus(null), 4000);
-    } catch (err) {
-      setCloudStatus(`⚠️ ${err.message}`);
-    }
+    if (!currentTeacher?.id) return;
+    await loadTeacherExams(currentTeacher);
   };
 
   // Check if Word Shuffle created answers
@@ -987,6 +1037,239 @@ export default function GradePage() {
     };
   }, [filteredSubmissions]);
 
+  if (!currentTeacher) {
+    return (
+      <main className="main-content">
+        <div className="grade-page">
+          <header className="grade-header">
+            <div className="grade-title-group">
+              <h1>
+                Chấm trắc nghiệm <span className="grade-badge-2025">2025</span>
+              </h1>
+              <p className="grade-subtitle">
+                Hệ thống chấm phiếu trắc nghiệm chuẩn Bộ GD&ĐT 2025 — Quản lý qua Supabase
+              </p>
+            </div>
+          </header>
+
+          <div className="grade-auth-portal">
+            <div className="auth-portal-header">
+              <div className="auth-portal-icon">
+                <UserCheck size={30} />
+              </div>
+              <h2>Cổng Giáo viên Chấm thi</h2>
+              <p>
+                Đăng nhập hoặc đăng ký tài khoản Giáo viên trên Supabase để bắt đầu chấm bài.
+                Đề thi, đáp án, phiếu chấm và các lớp học được lưu trữ riêng biệt và bảo mật cho từng thầy/cô.
+              </p>
+            </div>
+
+            <div className="auth-tab-switch">
+              <button
+                type="button"
+                className={`auth-tab-btn ${authTab === 'login' ? 'active' : ''}`}
+                onClick={() => { setAuthTab('login'); setAuthError(null); setAuthSuccess(null); }}
+              >
+                <User size={16} /> Đăng nhập
+              </button>
+              <button
+                type="button"
+                className={`auth-tab-btn ${authTab === 'register' ? 'active' : ''}`}
+                onClick={() => { setAuthTab('register'); setAuthError(null); setAuthSuccess(null); }}
+              >
+                <Plus size={16} /> Đăng ký giáo viên mới
+              </button>
+            </div>
+
+            {authError && (
+              <div className="auth-alert-error">
+                <AlertTriangle size={18} />
+                <span>{authError}</span>
+              </div>
+            )}
+
+            {authSuccess && (
+              <div className="auth-alert-success">
+                <CheckCircle size={18} />
+                <span>{authSuccess}</span>
+              </div>
+            )}
+
+            {authTab === 'login' ? (
+              <form className="auth-body" onSubmit={handleLoginSubmit}>
+                <div className="auth-field">
+                  <label className="auth-form-label">Mã giáo viên hoặc Email: *</label>
+                  <input
+                    type="text"
+                    placeholder="VD: namnv hoặc thaynam@school.edu.vn"
+                    value={loginCode}
+                    onChange={e => setLoginCode(e.target.value)}
+                    required
+                    className="auth-input"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="auth-field">
+                  <label className="auth-form-label">Mật khẩu: *</label>
+                  <input
+                    type="password"
+                    placeholder="Nhập mật khẩu"
+                    value={loginPassword}
+                    onChange={e => setLoginPassword(e.target.value)}
+                    required
+                    className="auth-input"
+                  />
+                </div>
+
+                <div className="auth-actions">
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={isAuthLoading}
+                    style={{ width: '100%', justifyContent: 'center' }}
+                  >
+                    {isAuthLoading ? (
+                      <>
+                        <RefreshCw size={16} className="spin" /> Đang kết nối Supabase…
+                      </>
+                    ) : (
+                      <>
+                        <UserCheck size={16} /> Đăng nhập & Vào chấm thi
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="auth-divider"><span>Chưa có tài khoản?</span></div>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => { setAuthTab('register'); setAuthError(null); setAuthSuccess(null); }}
+                  style={{ width: '100%', justifyContent: 'center' }}
+                >
+                  <Plus size={16} /> Tạo tài khoản Giáo viên mới
+                </button>
+              </form>
+            ) : (
+              <form className="auth-body" onSubmit={handleRegisterSubmit}>
+                <div className="auth-field">
+                  <label className="auth-form-label">Họ và tên giáo viên: *</label>
+                  <input
+                    type="text"
+                    placeholder="VD: Thầy Nguyễn Văn Nam"
+                    value={regName}
+                    onChange={e => setRegName(e.target.value)}
+                    required
+                    className="auth-input"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="auth-form-row">
+                  <div className="auth-field" style={{ flex: 1 }}>
+                    <label className="auth-form-label">Mã GV / Email đăng nhập: *</label>
+                    <input
+                      type="text"
+                      placeholder="VD: namnv hoặc nam@gmail.com"
+                      value={regCode}
+                      onChange={e => setRegCode(e.target.value)}
+                      required
+                      className="auth-input"
+                    />
+                  </div>
+                  <div className="auth-field" style={{ flex: 1 }}>
+                    <label className="auth-form-label">Mật khẩu (≥ 6 ký tự): *</label>
+                    <input
+                      type="password"
+                      placeholder="Nhập mật khẩu"
+                      value={regPassword}
+                      onChange={e => setRegPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      className="auth-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-form-row">
+                  <div className="auth-field" style={{ flex: 1 }}>
+                    <label className="auth-form-label">Môn giảng dạy:</label>
+                    <input
+                      type="text"
+                      placeholder="VD: Toán học, Vật lí..."
+                      value={regSubject}
+                      onChange={e => setRegSubject(e.target.value)}
+                      className="auth-input"
+                    />
+                  </div>
+                  <div className="auth-field" style={{ flex: 1 }}>
+                    <label className="auth-form-label">Trường / Đơn vị:</label>
+                    <input
+                      type="text"
+                      placeholder="VD: THPT Chuyên..."
+                      value={regSchool}
+                      onChange={e => setRegSchool(e.target.value)}
+                      className="auth-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="auth-field">
+                  <label className="auth-form-label">
+                    Danh sách lớp phụ trách (phân cách bằng dấu phẩy): *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="VD: 12A1, 12A2, 12A3"
+                    value={regClasses}
+                    onChange={e => setRegClasses(e.target.value)}
+                    required
+                    className="auth-input"
+                  />
+                  <span className="auth-help-text">
+                    💡 Dữ liệu bài thi sẽ được phân chia và lưu trữ theo từng lớp học này.
+                  </span>
+                </div>
+
+                <div className="auth-actions">
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={isAuthLoading}
+                    style={{ width: '100%', justifyContent: 'center' }}
+                  >
+                    {isAuthLoading ? (
+                      <>
+                        <RefreshCw size={16} className="spin" /> Đang đăng ký với Supabase…
+                      </>
+                    ) : (
+                      <>
+                        <Check size={16} /> Đăng ký & Bắt đầu chấm thi
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="auth-divider"><span>Đã có tài khoản?</span></div>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => { setAuthTab('login'); setAuthError(null); setAuthSuccess(null); }}
+                  style={{ width: '100%', justifyContent: 'center' }}
+                >
+                  <User size={16} /> Quay lại Đăng nhập
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="main-content">
       <div className="grade-page">
@@ -1030,6 +1313,9 @@ export default function GradePage() {
                 {currentTeacher?.school && (
                   <span className="teacher-school-tag">({currentTeacher.school})</span>
                 )}
+                {currentTeacher?.code && (
+                  <span className="teacher-school-tag" style={{ color: '#0284c7' }}>[@{currentTeacher.code}]</span>
+                )}
               </div>
               <div className="teacher-classes-row">
                 <span className="classes-label"><GraduationCap size={15} /> Lớp của GV:</span>
@@ -1067,12 +1353,24 @@ export default function GradePage() {
               className="btn-secondary teacher-btn-switch"
               onClick={() => {
                 setAuthTab('login');
+                setAuthError(null);
+                setAuthSuccess(null);
                 setIsAuthModalOpen(true);
               }}
-              title="Đổi giáo viên hoặc đăng ký tài khoản khác"
+              title="Đổi tài khoản giáo viên"
+            >
+              <User size={16} />
+              Đổi tài khoản
+            </button>
+            <button
+              type="button"
+              className="btn-secondary teacher-btn-logout"
+              onClick={handleLogoutTeacher}
+              title="Đăng xuất khỏi hệ thống"
+              style={{ color: '#ef4444' }}
             >
               <LogOut size={16} />
-              Đổi giáo viên
+              Đăng xuất
             </button>
           </div>
         </div>
@@ -2272,7 +2570,7 @@ export default function GradePage() {
               <div className="grade-modal-header">
                 <div className="grade-modal-title">
                   <UserCheck size={22} color="#0284c7" />
-                  <h3>Đăng nhập Giáo viên chấm thi</h3>
+                  <h3>Tài khoản Giáo viên (Supabase)</h3>
                 </div>
                 {currentTeacher && (
                   <button
@@ -2287,87 +2585,137 @@ export default function GradePage() {
               </div>
 
               <p className="grade-modal-desc">
-                Đăng nhập tài khoản giáo viên để lưu và quản lý kết quả chấm thi theo từng lớp của thầy/cô, dễ dàng xuất bảng điểm Excel và đồng bộ đám mây.
+                Đăng nhập tài khoản giáo viên để lưu và quản lý kết quả chấm thi theo từng lớp của thầy/cô, dễ dàng xuất bảng điểm Excel và đồng bộ đám mây Supabase.
               </p>
 
-              {/* Tab Switch: Chọn Giáo viên vs Thêm mới */}
+              {/* Tab Switch: Đăng nhập vs Đăng ký */}
               <div className="auth-tab-switch">
                 <button
                   type="button"
                   className={`auth-tab-btn ${authTab === 'login' ? 'active' : ''}`}
-                  onClick={() => setAuthTab('login')}
+                  onClick={() => { setAuthTab('login'); setAuthError(null); setAuthSuccess(null); }}
                 >
-                  <User size={16} /> Chọn giáo viên ({teachers.length})
+                  <User size={16} /> Đăng nhập
                 </button>
                 <button
                   type="button"
                   className={`auth-tab-btn ${authTab === 'register' ? 'active' : ''}`}
-                  onClick={() => setAuthTab('register')}
+                  onClick={() => { setAuthTab('register'); setAuthError(null); setAuthSuccess(null); }}
                 >
-                  <Plus size={16} /> Thêm Giáo viên mới
+                  <Plus size={16} /> Đăng ký giáo viên mới
                 </button>
               </div>
 
-              {authTab === 'login' && (
-                <div className="auth-body">
-                  <label className="auth-form-label">Chọn tài khoản giáo viên của thầy/cô:</label>
-                  <div className="teacher-picker-list">
-                    {teachers.map(t => (
-                      <div
-                        key={t.id}
-                        className={`teacher-picker-card ${currentTeacherId === t.id ? 'selected' : ''}`}
-                        onClick={() => handleLoginTeacher(t.id)}
-                      >
-                        <div className="teacher-picker-avatar">
-                          <User size={18} />
-                        </div>
-                        <div className="teacher-picker-info">
-                          <strong>{t.name}</strong>
-                          <div className="teacher-picker-sub">
-                            <span>Môn: {t.subject || 'Toán'}</span> • <span>Lớp: {t.classes?.join(', ')}</span>
-                            {t.school ? ` • ${t.school}` : ''}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="btn-select-teacher"
-                          onClick={e => {
-                            e.stopPropagation();
-                            handleLoginTeacher(t.id);
-                          }}
-                        >
-                          Vào chấm thi →
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="auth-divider"><span>hoặc</span></div>
-
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setAuthTab('register')}
-                    style={{ width: '100%', justifyContent: 'center' }}
-                  >
-                    <Plus size={16} /> Đăng ký thêm Giáo viên khác
-                  </button>
+              {authError && (
+                <div className="auth-alert-error" style={{ marginBottom: '1rem' }}>
+                  <AlertTriangle size={18} />
+                  <span>{authError}</span>
                 </div>
               )}
 
+              {authSuccess && (
+                <div className="auth-alert-success" style={{ marginBottom: '1rem' }}>
+                  <CheckCircle size={18} />
+                  <span>{authSuccess}</span>
+                </div>
+              )}
+
+              {authTab === 'login' && (
+                <form className="auth-body" onSubmit={handleLoginSubmit}>
+                  <div className="auth-field">
+                    <label className="auth-form-label">Mã giáo viên hoặc Email: *</label>
+                    <input
+                      type="text"
+                      placeholder="VD: namnv hoặc thaynam@school.edu.vn"
+                      value={loginCode}
+                      onChange={e => setLoginCode(e.target.value)}
+                      required
+                      className="auth-input"
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className="auth-field">
+                    <label className="auth-form-label">Mật khẩu: *</label>
+                    <input
+                      type="password"
+                      placeholder="Nhập mật khẩu"
+                      value={loginPassword}
+                      onChange={e => setLoginPassword(e.target.value)}
+                      required
+                      className="auth-input"
+                    />
+                  </div>
+
+                  <div className="auth-actions">
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={isAuthLoading}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                    >
+                      {isAuthLoading ? (
+                        <>
+                          <RefreshCw size={16} className="spin" /> Đang đăng nhập…
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck size={16} /> Đăng nhập & Vào chấm
+                        </>
+                      )}
+                    </button>
+                    {currentTeacher && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => setIsAuthModalOpen(false)}
+                      >
+                        Đóng
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+
               {authTab === 'register' && (
-                <form className="auth-body" onSubmit={handleRegisterTeacher}>
+                <form className="auth-body" onSubmit={handleRegisterSubmit}>
                   <div className="auth-field">
                     <label className="auth-form-label">Họ và tên giáo viên: *</label>
                     <input
                       type="text"
-                      placeholder="VD: Thầy Nguyễn Văn Nam hoặc Cô Trần Thị Mai"
+                      placeholder="VD: Thầy Nguyễn Văn Nam"
                       value={regName}
                       onChange={e => setRegName(e.target.value)}
                       required
                       className="auth-input"
                       autoFocus
                     />
+                  </div>
+
+                  <div className="auth-form-row">
+                    <div className="auth-field" style={{ flex: 1 }}>
+                      <label className="auth-form-label">Mã GV / Email: *</label>
+                      <input
+                        type="text"
+                        placeholder="VD: namnv hoặc nam@gmail.com"
+                        value={regCode}
+                        onChange={e => setRegCode(e.target.value)}
+                        required
+                        className="auth-input"
+                      />
+                    </div>
+                    <div className="auth-field" style={{ flex: 1 }}>
+                      <label className="auth-form-label">Mật khẩu (≥ 6 ký tự): *</label>
+                      <input
+                        type="password"
+                        placeholder="Nhập mật khẩu"
+                        value={regPassword}
+                        onChange={e => setRegPassword(e.target.value)}
+                        required
+                        minLength={6}
+                        className="auth-input"
+                      />
+                    </div>
                   </div>
 
                   <div className="auth-form-row">
@@ -2395,11 +2743,11 @@ export default function GradePage() {
 
                   <div className="auth-field">
                     <label className="auth-form-label">
-                      Các lớp phụ trách giảng dạy (phân cách bằng dấu phẩy): *
+                      Danh sách lớp phụ trách (phân cách bằng dấu phẩy): *
                     </label>
                     <input
                       type="text"
-                      placeholder="VD: 12A1, 12A2, 12A3, 11B1"
+                      placeholder="VD: 12A1, 12A2, 12A3"
                       value={regClasses}
                       onChange={e => setRegClasses(e.target.value)}
                       required
@@ -2411,8 +2759,21 @@ export default function GradePage() {
                   </div>
 
                   <div className="auth-actions">
-                    <button type="submit" className="btn-primary" style={{ flex: 1, justifyContent: 'center' }}>
-                      <Check size={16} /> Lưu & Bắt đầu chấm thi
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={isAuthLoading}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                    >
+                      {isAuthLoading ? (
+                        <>
+                          <RefreshCw size={16} className="spin" /> Đang đăng ký…
+                        </>
+                      ) : (
+                        <>
+                          <Check size={16} /> Đăng ký & Bắt đầu chấm thi
+                        </>
+                      )}
                     </button>
                     {currentTeacher && (
                       <button

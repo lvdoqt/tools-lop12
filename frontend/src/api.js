@@ -190,4 +190,35 @@ export const api = {
     await checkResponse(res, 'Không thể xóa kỳ thi trên Supabase.');
     return res.json();
   },
+
+  // ===== Teacher Auth =====
+  registerTeacher: async (teacherData) => {
+    const res = await fetch(`${API_BASE}/grade/teachers/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(teacherData),
+    });
+    await checkResponse(res, 'Không thể đăng ký giáo viên.');
+    return res.json();
+  },
+
+  loginTeacher: async (credentials) => {
+    const res = await fetch(`${API_BASE}/grade/teachers/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials),
+    });
+    await checkResponse(res, 'Không thể đăng nhập. Kiểm tra lại thông tin.');
+    return res.json();
+  },
+
+  updateTeacherClasses: async (teacherId, classes) => {
+    const res = await fetch(`${API_BASE}/grade/teachers/classes`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teacher_id: teacherId, classes }),
+    });
+    await checkResponse(res, 'Không thể cập nhật danh sách lớp.');
+    return res.json();
+  },
 };

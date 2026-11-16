@@ -447,6 +447,158 @@ class LatexParser {
 }
 
 /**
+ * Computes the list of valid cursor stop positions for a Casio expression.
+ * 
+ * On a real Casio ClassWiz, cursor navigation moves by "semantic units" (tokens),
+ * not by individual characters. This means:
+ *  - Function names like "sin(", "sqrt(", "int(" are atomic — cursor jumps from
+ *    before the whole name to after the opening paren in one step.
+ *  - Fraction notation "()/(": only 3 valid positions:
+ *      0 = before `(`  (whole fraction token start)
+ *      1 = inside numerator (after `(`)
+ *      3 = inside denominator (after `/(`)
+ *      NOTE: positions 2 (after `)`) and 3 (at `/`) are skipped
+ *  - Multi-char sequences like `nCr`, `nPr`, `Ans`, `Ran#`, `MatA` etc. are atomic.
+ *  - `^(` for power: 2 stops — before `^` and after `(`
+ *
+ * @param {string} expr - raw expression string
+ * @returns {number[]} sorted array of valid cursor positions (always includes 0 and expr.length)
+ */
+export function computeCursorStops(expr) {
+  if (!expr) return [0];
+  const s = expr;
+  const len = s.length;
+  const stops = new Set([0, len]);
+
+  // List of known multi-char function/token prefixes that are inserted atomically
+  // Ordered longest-first so we match greedily
+  const ATOMIC_TOKENS = [
+    // These produce a function call with arguments: cursor stops at pos 0 (start) and pos after `(`
+    'RanInt(',
+    'asinh(', 'acosh(', 'atanh(', 'asin(', 'acos(', 'atan(',
+    'sinh(', 'cosh(', 'tanh(',
+    'sqrt(', 'cbrt(', 'root(', 'logb(',
+    'diff(', 'sum(',
+    'int(',
+    'abs(',
+    'sin(', 'cos(', 'tan(',
+    'log(', 'ln(',
+    'Pol(', 'Rec(',
+    'GCD(', 'LCM(', 'Rmdr(', 'Quot(', 'Int(', 'Intg(', 'Rnd(',
+    'ceil(', 'sign(', 'det(', 'Trn(', 'Inv(', 'Identity(', 'Ref(', 'Rref(',
+    'Dot(', 'Cross(', 'Angle(', 'UnitV(',
+    // Matrix/vector names (no paren — just identifiers)
+    'MatA', 'MatB', 'MatC', 'MatD',
+    'VctA', 'VctB', 'VctC', 'VctD',
+    // Other atomic multi-char tokens
+    'nCr', 'nPr', 'Ans', 'Ran#',
+    '*10^(', '10^(',
+    // Fraction pattern: ()/(  — the whole pattern is inserted by one button press
+    '()/(', // special case handled below
+    // Degree-minute-second multi char
+    '³√',
+    // Hyperbolic toggle produces e.g. sinh(, cosh(, tanh(, asinh( already above
+  ];
+
+  let i = 0;
+  while (i < len) {
+    // Skip whitespace
+    if (s[i] === ' ' || s[i] === '\t') { i++; continue; }
+
+    // Check for special fraction pattern ()/(
+    if (s.slice(i, i + 4) === '()/(') {
+      // Atomic insert by frac button: internal stops are i+0 (start), i+1 (into numer), i+3 (into denom)
+      // We skip position i+2 (after `)`) and i+3 (at `/`) from outside, adding:
+      stops.add(i);       // before the fraction
+      stops.add(i + 1);   // inside numerator (after `(`)
+      stops.add(i + 4);   // inside denominator (after `/(`)
+      // We also add positions beyond the fraction token's close paren if it exists
+      // If denom paren is closed later, those inner stops are added by the loop continuing
+      i += 4;
+      continue;
+    }
+
+    // Check for x^2, x^3 (typed with sq/pow buttons) — treat `^2` and `^3` as 1 stop
+    if (s[i] === '^' && (s[i+1] === '2' || s[i+1] === '3') && (i+2 >= len || !/\d/.test(s[i+2]))) {
+      stops.add(i + 2);
+      i += 2;
+      continue;
+    }
+
+    // Check for `^(` — power with open paren: cursor before ^ and after (
+    if (s[i] === '^' && s[i+1] === '(') {
+      stops.add(i);       // before ^
+      stops.add(i + 2);   // after (  
+      i += 2;
+      continue;
+    }
+
+    // Check longest-first atomic tokens
+    let matched = false;
+    for (const tok of ATOMIC_TOKENS) {
+      if (tok === '()/(') continue; // handled above
+      if (s.slice(i, i + tok.length) === tok) {
+        // Cursor stop: before the token start (already added as i)
+        stops.add(i);
+        // If token ends with `(`, add stop after the `(`
+        if (tok.endsWith('(')) {
+          stops.add(i + tok.length);
+        } else {
+          stops.add(i + tok.length);
+        }
+        i += tok.length;
+        matched = true;
+        break;
+      }
+    }
+    if (matched) continue;
+
+    // K_ constant (K_xxx): skip to end of name
+    if (s[i] === 'K' && s[i+1] === '_') {
+      let j = i + 2;
+      while (j < len && /[A-Z0-9_]/.test(s[j])) j++;
+      stops.add(i);
+      stops.add(j);
+      i = j;
+      continue;
+    }
+
+    // Regular identifier/variable (single letter or multi-char not in table): add each char boundary
+    if (/[a-zA-Z_π]/.test(s[i]) || s[i] === '√' || s[i] === '³') {
+      stops.add(i);
+      stops.add(i + 1);
+      i++;
+      continue;
+    }
+
+    // All other chars (digits, operators, parens): every boundary is valid
+    stops.add(i);
+    stops.add(i + 1);
+    i++;
+  }
+
+  return [...stops].sort((a, b) => a - b);
+}
+
+/**
+ * Move cursor by dir (+1 or -1) using semantic cursor stops.
+ * @param {string} expr - raw expression
+ * @param {number} pos - current cursor position  
+ * @param {number} dir - +1 for right, -1 for left
+ * @returns {number} new cursor position
+ */
+export function moveCursorSemantic(expr, pos, dir) {
+  const stops = computeCursorStops(expr);
+  if (dir > 0) {
+    const next = stops.find(s => s > pos);
+    return next !== undefined ? next : pos;
+  } else {
+    const prev = [...stops].reverse().find(s => s < pos);
+    return prev !== undefined ? prev : pos;
+  }
+}
+
+/**
  * Converts a Casio mathematical expression (with optional cursor position) to LaTeX.
  * @param {string} expr - Expression string from Casio calculator
  * @param {object} options - { cursorPos: number | null, inProgress: boolean }
