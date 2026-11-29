@@ -5,7 +5,7 @@ import {
   evaluate, solveEquation, freeVariables, CONSTANTS, CONV_GROUPS, BASES, isNum, isC, CasioError,
 } from '../lib/casio/engine.js';
 import { formatValue, fmtReal, fmtComplex } from '../lib/casio/format.js';
-import { casioToLatex, resultToLatex, renderLatex, moveCursorSemantic } from '../lib/casio/latex.js';
+import { casioToLatex, resultToLatex, renderLatex, moveCursorSemantic, moveCursorVertical, deleteAtCursor } from '../lib/casio/latex.js';
 import * as M from '../lib/casio/modes.js';
 
 /* ====================== static definitions ====================== */
@@ -223,22 +223,72 @@ export default function CasioCalculatorPage() {
   }, [fields]);
 
   /* ---- text editing ---- */
-  const insert = useCallback(text => {
+  const insert = useCallback((text, cursorBack = 0) => {
     if (focus === 'expr' && EXPR_MODES.has(mode)) {
-      setFields(f => { const cur = f.expr || ''; const at = Math.min(cursor, cur.length); const next = cur.slice(0, at) + text + (insertMode ? cur.slice(at) : cur.slice(at + text.length)); return { ...f, expr: next }; });
-      setCursor(c => c + text.length);
+      const cur = fields.expr || '';
+      const at = Math.min(cursor, cur.length);
+      const next = cur.slice(0, at) + text + (insertMode ? cur.slice(at) : cur.slice(at + text.length));
+      setFields(f => ({ ...f, expr: next }));
+      setCursor(Math.max(0, Math.min(next.length, at + text.length - cursorBack)));
     } else setFields(f => ({ ...f, [focus]: (f[focus] || '') + text }));
     setHIdx(-1);
-  }, [focus, mode, cursor, insertMode]);
+  }, [focus, mode, cursor, insertMode, fields.expr]);
+
+  const insertFraction = useCallback(() => {
+    if (focus === 'expr' && EXPR_MODES.has(mode)) {
+      const cur = fields.expr || '';
+      const at = Math.min(cursor, cur.length);
+      // Capture an immediately preceding term/factor as numerator (like real Casio 580)
+      let start = at;
+      if (at > 0 && cur[at - 1] === ')') {
+        let depth = 0;
+        let j = at - 1;
+        while (j >= 0) {
+          if (cur[j] === ')') depth++;
+          else if (cur[j] === '(') {
+            depth--;
+            if (depth === 0) break;
+          }
+          j--;
+        }
+        if (j >= 0 && depth === 0) {
+          // Include preceding function name (e.g. sqrt(...), sin(...))
+          let k = j;
+          while (k > 0 && /[a-zA-Z0-9_^]/.test(cur[k - 1])) k--;
+          start = k;
+        }
+      } else if (at > 0 && /[0-9.a-zA-Z_π]/.test(cur[at - 1])) {
+        let j = at;
+        while (j > 0) {
+          if (/[0-9.a-zA-Z_π]/.test(cur[j - 1])) { j--; continue; }
+          if (j >= 2 && cur[j - 1] === '^') { j--; continue; }
+          break;
+        }
+        start = j;
+      }
+      if (start < at) {
+        const numer = cur.slice(start, at);
+        const tpl = `(${numer})/()`;
+        const next = cur.slice(0, start) + tpl + cur.slice(at);
+        setFields(f => ({ ...f, expr: next }));
+        setCursor(start + numer.length + 4); // inside denominator `(${numer})/(|)`
+      } else {
+        const next = cur.slice(0, at) + '()/()' + cur.slice(at);
+        setFields(f => ({ ...f, expr: next }));
+        setCursor(at + 1); // inside numerator `(|)/()`
+      }
+      setHIdx(-1);
+    } else {
+      setFields(f => ({ ...f, [focus]: (f[focus] || '') + '/' }));
+      setHIdx(-1);
+    }
+  }, [focus, mode, cursor, fields.expr]);
+
   const backspace = useCallback(() => {
     if (focus === 'expr' && EXPR_MODES.has(mode)) {
-      if (cursor <= 0) return;
-      const expr = fields.expr || '';
-      // Find the previous semantic stop to determine how many chars to delete
-      const prevStop = moveCursorSemantic(expr, cursor, -1);
-      const deleteCount = cursor - prevStop;
-      setFields(f => ({ ...f, expr: (f.expr || '').slice(0, cursor - deleteCount) + (f.expr || '').slice(cursor) }));
-      setCursor(c => c - deleteCount);
+      const { expr: nextExpr, cursor: nextCursor } = deleteAtCursor(fields.expr || '', cursor);
+      setFields(f => ({ ...f, expr: nextExpr }));
+      setCursor(nextCursor);
     } else setFields(f => ({ ...f, [focus]: (f[focus] || '').slice(0, -1) }));
   }, [focus, mode, cursor, fields.expr]);
 
@@ -449,7 +499,7 @@ export default function CasioCalculatorPage() {
   });
 
   const optnItems = () => {
-    const ins = (label, txt) => ({ label, pick: () => { closeOverlay(); insert(txt); } });
+    const ins = (label, txt) => ({ label, pick: () => { closeOverlay(); if (txt.endsWith('(')) insert(`${txt})`, 1); else insert(txt); } });
     const grp = (title, items) => ({ label: `${title} ▸`, pick: () => openList(title, items, 2) });
     const common = [
       grp('Hyperbolic', ['sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh'].map(n => ins(n, `${n}(`))),
@@ -498,16 +548,16 @@ export default function CasioCalculatorPage() {
           try { const fvars = freeVariables(fields.expr || '', makeCtx()).filter(v => !['k', 'n', 'j'].includes(v)); if (fvars.length) { setCalcPrompt({ vars: fvars }); setFocus(`c-${fvars[0]}`); fvars.forEach(v => setFields(f => ({ ...f, [`c-${v}`]: f[`c-${v}`] ?? String(isNum(vars[v]) ? vars[v] : 0) }))); } else computeExpr(); } catch (e) { err(e); }
         }
         return;
-      case 'integral': reset(); if (A) insert(':'); else insert(S ? 'diff(' : 'int('); return;
+      case 'integral': reset(); if (A) insert(':'); else if (S) insert('diff(,)', 2); else insert('int(,,)', 3); return;
       case 'varx': reset(); insert('x'); return;
       case 'xinv': reset(); insert(S ? '!' : '^(-1)'); return;
-      case 'logab': reset(); insert(S ? 'sum(' : 'logb('); return;
-      case 'frac': reset(); if (S) { setView(v => ({ ...v, fraction: !v.fraction })); setSetup(s => ({ ...s, mixed: !s.mixed })); notify('Đổi dạng hỗn số / phân số'); return; } insert('()/('); setCursor(c => c - 3); return;
-      case 'sqrt': reset(); insert(S ? 'cbrt(' : 'sqrt('); return;
+      case 'logab': reset(); if (S) insert('sum(,x,,)', 5); else insert('logb(,)', 2); return;
+      case 'frac': reset(); if (S) { setView(v => ({ ...v, fraction: !v.fraction })); setSetup(s => ({ ...s, mixed: !s.mixed })); notify('Đổi dạng hỗn số / phân số'); return; } insertFraction(); return;
+      case 'sqrt': reset(); insert(S ? 'cbrt()' : 'sqrt()', 1); return;
       case 'sq': reset(); insert(S ? '^3' : '^2'); return;
-      case 'pow': reset(); if (S) { insert('root('); } else insert('^('); return;
-      case 'log': reset(); insert(S ? '10^(' : 'log('); return;
-      case 'ln': reset(); insert(S ? 'e^(' : 'ln('); return;
+      case 'pow': reset(); if (S) { insert('root(,)', 2); } else insert('^()', 1); return;
+      case 'log': reset(); insert(S ? '10^()' : 'log()', 1); return;
+      case 'ln': reset(); insert(S ? 'e^()' : 'ln()', 1); return;
       case 'neg': reset(); if (A) insert('A'); else if (S) insert('∠'); else insert('-'); return;
       case 'dms': reset();
         if (A) { insert('B'); return; }
@@ -515,25 +565,36 @@ export default function CasioCalculatorPage() {
         if (!(fields.expr || '') && isNum(result.value)) { setView(v => ({ ...v, dms: !v.dms })); return; }
         { const e = fields.expr || ''; if (/°\d+(\.\d+)?'\d+(\.\d+)?$/.test(e)) insert('"'); else if (/°\d+(\.\d+)?$/.test(e)) insert("'"); else insert('°'); }
         return;
-      case 'hyp': reset(); if (A) { insert('C'); return; } if (S) { insert('abs('); return; } setHyp(v => !v); return;
+      case 'hyp': reset(); if (A) { insert('C'); return; } if (S) { insert('abs()', 1); return; } setHyp(v => !v); return;
       case 'sin': case 'cos': case 'tan': {
         reset(); if (A) { insert({ sin: 'D', cos: 'E', tan: 'F' }[key]); return; }
-        const pre = S ? 'a' : ''; const post = hyp ? 'h' : ''; setHyp(false); insert(`${pre}${key}${post}(`); return;
+        const pre = S ? 'a' : ''; const post = hyp ? 'h' : ''; setHyp(false); insert(`${pre}${key}${post}()`, 1); return;
       }
       case 'sto': reset(); if (S) { openList('RCL — Gọi biến', [...VAR_KEYS, 'Ans', 'pi', 'e'].map(n => ({ label: `${n} = ${n === 'Ans' ? show(ans, makeCtx(), {}) : n === 'pi' ? 'π' : n === 'e' ? '2.718…' : show(vars[n], makeCtx(), {})}`, pick: () => { closeOverlay(); insert(n); } })), 2); return; } setSto(true); notify('STO: bấm A B C D E F x y M để lưu'); return;
       case 'eng': reset(); setSetup(s => ({ ...s, fmt: s.fmt.eng ? {} : { eng: true } })); return;
-      case 'lp': reset(); insert(S ? 'abs(' : '('); return;
-      case 'rp': reset(); insert(A ? 'x' : S ? ',' : ')'); return;
+      case 'lp': reset(); if (S) insert('abs()', 1); else insert('('); return;
+      case 'rp': reset();
+        if (A) { insert('x'); return; }
+        if (S) { insert(','); return; }
+        if (focus === 'expr' && EXPR_MODES.has(mode)) {
+          const cur = fields.expr || '';
+          const at = Math.min(cursor, cur.length);
+          const opens = (cur.match(/\(/g) || []).length;
+          const closes = (cur.match(/\)/g) || []).length;
+          if (cur[at] === ')' && opens === closes) { setCursor(at + 1); return; }
+        }
+        insert(')');
+        return;
       case 'sd': reset(); if (A) { insert('y'); return; } if (result.value !== null && !error(result)) setView(v => ({ ...v, decimal: !v.decimal })); return;
       case 'mplus': reset(); if (A) { insert('M'); return; } if (isNum(ans)) { setVars(v => ({ ...v, M: v.M + (S ? -ans : ans) })); notify(S ? 'M− : đã trừ Ans khỏi M' : 'M+ : đã cộng Ans vào M'); } return;
       case 'del': reset(); if (S) { setInsertMode(v => !v); notify(insertMode ? 'Chế độ ghi đè' : 'Chế độ chèn'); return; } backspace(); return;
       case 'ac': reset(); if (S) { setPower(false); return; } setFields(f => ({ ...f, expr: '' })); setCursor(0); setResult({ text: '0', value: 0, error: false, lines: null }); setView({}); setHyp(false); setCalcPrompt(null); setOverlay(null); if (EXPR_MODES.has(mode)) setFocus('expr'); return;
       case 'mul': reset(); insert(S ? ' nPr ' : '*'); return;
       case 'div': reset(); insert(S ? ' nCr ' : '/'); return;
-      case 'add': reset(); insert(S ? 'Pol(' : '+'); return;
-      case 'sub': reset(); insert(S ? 'Rec(' : '-'); return;
-      case 'dot': reset(); insert(A ? 'RanInt(' : S ? 'Ran#' : '.'); return;
-      case 'exp10': reset(); insert(S ? 'π' : A ? 'e' : '*10^('); return;
+      case 'add': reset(); if (S) insert('Pol(,)', 2); else insert('+'); return;
+      case 'sub': reset(); if (S) insert('Rec(,)', 2); else insert('-'); return;
+      case 'dot': reset(); if (A) insert('RanInt(,)', 2); else insert(S ? 'Ran#' : '.'); return;
+      case 'exp10': reset(); if (S) insert('π'); else if (A) insert('e'); else insert('*10^()', 1); return;
       case 'ans': reset(); insert(S ? '%' : 'Ans'); return;
       case 'equal': reset(); if (calcPrompt) { runCalcPrompt(); return; } if (EXPR_MODES.has(mode)) computeExpr(); else computeMode(); return;
       default: break;
@@ -564,11 +625,26 @@ export default function CasioCalculatorPage() {
   useEffect(() => {
     const onKey = e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return; const tag = e.target.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA') { if (e.key === 'Enter') { e.preventDefault(); press('equal'); } return; }
-      if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(Number(e.key)); } else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); press('equal'); } else if (e.key === 'Backspace') { e.preventDefault(); press('del'); } else if (e.key === 'Escape') { e.preventDefault(); press('ac'); } else if (e.key === '+') { e.preventDefault(); press('add'); } else if (e.key === '-') { e.preventDefault(); press('sub'); } else if (e.key === '*') { e.preventDefault(); press('mul'); } else if (e.key === '/') { e.preventDefault(); press('div'); } else if (e.key === '(') { e.preventDefault(); press('lp'); } else if (e.key === ')') { e.preventDefault(); press('rp'); } else if (e.key === '.') { e.preventDefault(); press('dot'); } else if (e.key === '^') { e.preventDefault(); press('pow'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); setCursor(c => moveCursorSemantic(fields.expr || '', c, -1)); } else if (e.key === 'ArrowRight') { e.preventDefault(); setCursor(c => moveCursorSemantic(fields.expr || '', c, +1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); replay(1); } else if (e.key === 'ArrowDown') { e.preventDefault(); replay(-1); } else if (e.key === ',') { e.preventDefault(); insert(','); } else if (/^[A-Fa-fxy]$/.test(e.key) && EXPR_MODES.has(mode)) { e.preventDefault(); insert(/^[a-f]$/.test(e.key) ? e.key.toUpperCase() : e.key); }
+      if (/^[0-9]$/.test(e.key)) { e.preventDefault(); press(Number(e.key)); } else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); press('equal'); } else if (e.key === 'Backspace') { e.preventDefault(); press('del'); } else if (e.key === 'Escape') { e.preventDefault(); press('ac'); } else if (e.key === '+') { e.preventDefault(); press('add'); } else if (e.key === '-') { e.preventDefault(); press('sub'); } else if (e.key === '*') { e.preventDefault(); press('mul'); } else if (e.key === '/') { e.preventDefault(); press('div'); } else if (e.key === '(') { e.preventDefault(); press('lp'); } else if (e.key === ')') { e.preventDefault(); press('rp'); } else if (e.key === '.') { e.preventDefault(); press('dot'); } else if (e.key === '^') { e.preventDefault(); press('pow'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); navHorizontal(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); navHorizontal(+1); } else if (e.key === 'ArrowUp') { e.preventDefault(); navVertical(1); } else if (e.key === 'ArrowDown') { e.preventDefault(); navVertical(-1); } else if (e.key === ',') { e.preventDefault(); insert(','); } else if (/^[A-Fa-fxy]$/.test(e.key) && EXPR_MODES.has(mode)) { e.preventDefault(); insert(/^[a-f]$/.test(e.key) ? e.key.toUpperCase() : e.key); }
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   });
   useEffect(() => { setTick(t => t + 1); }, [mode]);
+
+  const navHorizontal = dir => {
+    if (EXPR_MODES.has(mode)) {
+      if (focus !== 'expr') setFocus('expr');
+      setCursor(c => moveCursorSemantic(fields.expr || '', c, dir));
+    }
+  };
+
+  const navVertical = dir => {
+    if (focus === 'expr' && EXPR_MODES.has(mode)) {
+      const nextPos = moveCursorVertical(fields.expr || '', cursor, dir);
+      if (nextPos !== null) { setCursor(nextPos); return; }
+    }
+    replay(dir);
+  };
 
   const replay = dir => {
     if (!history.length) return; const n = Math.max(-1, Math.min(history.length - 1, hIdx + dir));
@@ -952,11 +1028,11 @@ export default function CasioCalculatorPage() {
               <div className="keypad-nav-row">
                 <div className="nav-side-col">{renderKey('shift')}{renderKey('alpha')}</div>
                 <div className="replay-disc-container"><div className="replay-metallic-wheel">
-                  <button className="replay-arrow-btn arrow-up" onClick={() => { click(sound); replay(1); }} aria-label="Replay Up" onMouseDown={e => e.preventDefault()}>▲</button>
-                  <button className="replay-arrow-btn arrow-left" onClick={() => { click(sound); setCursor(c => moveCursorSemantic(exprText, c, -1)); }} aria-label="Replay Left" onMouseDown={e => e.preventDefault()}>◄</button>
+                  <button className="replay-arrow-btn arrow-up" onClick={() => { click(sound); navVertical(1); }} aria-label="Replay Up" onMouseDown={e => e.preventDefault()}>▲</button>
+                  <button className="replay-arrow-btn arrow-left" onClick={() => { click(sound); navHorizontal(-1); }} aria-label="Replay Left" onMouseDown={e => e.preventDefault()}>◄</button>
                   <div className="replay-center-hub"><span>REPLAY</span></div>
-                  <button className="replay-arrow-btn arrow-right" onClick={() => { click(sound); setCursor(c => moveCursorSemantic(exprText, c, +1)); }} aria-label="Replay Right" onMouseDown={e => e.preventDefault()}>►</button>
-                  <button className="replay-arrow-btn arrow-down" onClick={() => { click(sound); replay(-1); }} aria-label="Replay Down" onMouseDown={e => e.preventDefault()}>▼</button>
+                  <button className="replay-arrow-btn arrow-right" onClick={() => { click(sound); navHorizontal(+1); }} aria-label="Replay Right" onMouseDown={e => e.preventDefault()}>►</button>
+                  <button className="replay-arrow-btn arrow-down" onClick={() => { click(sound); navVertical(-1); }} aria-label="Replay Down" onMouseDown={e => e.preventDefault()}>▼</button>
                 </div></div>
                 <div className="nav-side-col">{renderKey('menu')}{renderKey('on')}</div>
               </div>

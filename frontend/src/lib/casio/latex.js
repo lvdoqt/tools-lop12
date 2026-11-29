@@ -266,6 +266,11 @@ class LatexParser {
       return { tex: EMPTY_BOX, rawContent: '' };
     }
 
+    // Do not consume closing paren or argument separator — leave them for the caller
+    if (tok.val === ')' || tok.val === ',' || tok.val === ':') {
+      return { tex: '', rawContent: '' };
+    }
+
     if (tok.type === 'cursor') {
       this.next();
       return { tex: CURSOR_CHAR, rawContent: CURSOR_CHAR };
@@ -372,10 +377,10 @@ class LatexParser {
     // Indefinite integral: int(f) => \int f \, dx (Nguyên hàm!)
     if (lower === 'int') {
       if (args.length >= 3) {
-        return `\\int_{${args[1]}}^{${args[2]}} {${args[0]}} \\,\\mathrm{d}x`;
+        return `\\int_{${args[1] || EMPTY_BOX}}^{${args[2] || EMPTY_BOX}} {${args[0] || EMPTY_BOX}} \\,\\mathrm{d}x`;
       }
       if (args.length === 2) {
-        return `\\int_{${args[1]}}^{${EMPTY_BOX}} {${args[0]}} \\,\\mathrm{d}x`;
+        return `\\int_{${args[1] || EMPTY_BOX}}^{${EMPTY_BOX}} {${args[0] || EMPTY_BOX}} \\,\\mathrm{d}x`;
       }
       if (args.length === 1 && args[0]) {
         return `\\int {${args[0]}} \\,\\mathrm{d}x`;
@@ -386,7 +391,7 @@ class LatexParser {
     // Derivative: diff(f, x0) => \left. \frac{d}{dx}(f) \right|_{x = x0}
     if (lower === 'diff') {
       if (args.length >= 2) {
-        return `\\left. \\frac{\\mathrm{d}}{\\mathrm{d}x}\\left( ${args[0]} \\right) \\right|_{x = ${args[1]}}`;
+        return `\\left. \\frac{\\mathrm{d}}{\\mathrm{d}x}\\left( ${args[0] || EMPTY_BOX} \\right) \\right|_{x = ${args[1] || EMPTY_BOX}}`;
       }
       if (args.length === 1 && args[0]) {
         return `\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left( ${args[0]} \\right)`;
@@ -397,7 +402,7 @@ class LatexParser {
     // Summation: sum(f, k, a, b)
     if (lower === 'sum') {
       if (args.length >= 4) {
-        return `\\sum_{${args[1]} = ${args[2]}}^{${args[3]}} \\left( ${args[0]} \\right)`;
+        return `\\sum_{${args[1] || 'x'} = ${args[2] || EMPTY_BOX}}^{${args[3] || EMPTY_BOX}} \\left( ${args[0] || EMPTY_BOX} \\right)`;
       }
       if (args.length === 1 && args[0]) {
         return `\\sum \\left( ${args[0]} \\right)`;
@@ -464,71 +469,91 @@ class LatexParser {
  * @param {string} expr - raw expression string
  * @returns {number[]} sorted array of valid cursor positions (always includes 0 and expr.length)
  */
+export const ATOMIC_TOKENS = [
+  // Multi-char function calls with arguments: cursor stops before token and after `(`
+  'RanInt(',
+  'Identity(',
+  'asinh(', 'acosh(', 'atanh(', 'asin(', 'acos(', 'atan(',
+  'sinh(', 'cosh(', 'tanh(',
+  'Conjg(', 'Angle(', 'UnitV(', 'Cross(',
+  'sqrt(', 'cbrt(', 'root(', 'logb(',
+  'diff(', 'sum(',
+  'int(',
+  'abs(', 'Abs(', 'arg(', 'Re(', 'Im(',
+  'sin(', 'cos(', 'tan(',
+  'log(', 'ln(',
+  'Pol(', 'Rec(',
+  'GCD(', 'LCM(', 'Rmdr(', 'Quot(', 'Int(', 'Intg(', 'Rnd(',
+  'ceil(', 'sign(', 'det(', 'Trn(', 'Inv(', 'Ref(', 'Rref(',
+  'Dot(', 'not(', 'neg(', 'shl(', 'shr(', 'yhat(', 'xhat(',
+  // Matrix/vector names
+  'MatA', 'MatB', 'MatC', 'MatD',
+  'VctA', 'VctB', 'VctC', 'VctD',
+  // Other atomic multi-char tokens
+  'nCr', 'nPr', 'Ans', 'Ran#',
+  '*10^(', '10^(', 'e^(', '^(-1)',
+  '³√',
+];
+
+function findMatchingOpen(s, closeIdx) {
+  if (s[closeIdx] !== ')') return -1;
+  let depth = 0;
+  for (let i = closeIdx; i >= 0; i--) {
+    if (s[i] === ')') depth++;
+    else if (s[i] === '(') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function findMatchingClose(s, openIdx) {
+  if (s[openIdx] !== '(') return -1;
+  let depth = 0;
+  for (let i = openIdx; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
 export function computeCursorStops(expr) {
   if (!expr) return [0];
   const s = expr;
   const len = s.length;
   const stops = new Set([0, len]);
 
-  // List of known multi-char function/token prefixes that are inserted atomically
-  // Ordered longest-first so we match greedily
-  const ATOMIC_TOKENS = [
-    // These produce a function call with arguments: cursor stops at pos 0 (start) and pos after `(`
-    'RanInt(',
-    'asinh(', 'acosh(', 'atanh(', 'asin(', 'acos(', 'atan(',
-    'sinh(', 'cosh(', 'tanh(',
-    'sqrt(', 'cbrt(', 'root(', 'logb(',
-    'diff(', 'sum(',
-    'int(',
-    'abs(',
-    'sin(', 'cos(', 'tan(',
-    'log(', 'ln(',
-    'Pol(', 'Rec(',
-    'GCD(', 'LCM(', 'Rmdr(', 'Quot(', 'Int(', 'Intg(', 'Rnd(',
-    'ceil(', 'sign(', 'det(', 'Trn(', 'Inv(', 'Identity(', 'Ref(', 'Rref(',
-    'Dot(', 'Cross(', 'Angle(', 'UnitV(',
-    // Matrix/vector names (no paren — just identifiers)
-    'MatA', 'MatB', 'MatC', 'MatD',
-    'VctA', 'VctB', 'VctC', 'VctD',
-    // Other atomic multi-char tokens
-    'nCr', 'nPr', 'Ans', 'Ran#',
-    '*10^(', '10^(',
-    // Fraction pattern: ()/(  — the whole pattern is inserted by one button press
-    '()/(', // special case handled below
-    // Degree-minute-second multi char
-    '³√',
-    // Hyperbolic toggle produces e.g. sinh(, cosh(, tanh(, asinh( already above
-  ];
-
   let i = 0;
   while (i < len) {
     // Skip whitespace
     if (s[i] === ' ' || s[i] === '\t') { i++; continue; }
 
-    // Check for special fraction pattern ()/(
-    if (s.slice(i, i + 4) === '()/(') {
-      // Atomic insert by frac button: internal stops are i+0 (start), i+1 (into numer), i+3 (into denom)
-      // We skip position i+2 (after `)`) and i+3 (at `/`) from outside, adding:
-      stops.add(i);       // before the fraction
-      stops.add(i + 1);   // inside numerator (after `(`)
-      stops.add(i + 4);   // inside denominator (after `/(`)
-      // We also add positions beyond the fraction token's close paren if it exists
-      // If denom paren is closed later, those inner stops are added by the loop continuing
-      i += 4;
+    // Fraction separator `)/(`:
+    // Stop at i (end of numerator) and i+3 (start of denominator).
+    // Skip i+1 (between `)` and `/`) and i+2 (between `/` and `(`).
+    if (s.slice(i, i + 3) === ')/(') {
+      stops.add(i);
+      stops.add(i + 3);
+      i += 3;
       continue;
     }
 
     // Check for x^2, x^3 (typed with sq/pow buttons) — treat `^2` and `^3` as 1 stop
-    if (s[i] === '^' && (s[i+1] === '2' || s[i+1] === '3') && (i+2 >= len || !/\d/.test(s[i+2]))) {
+    if (s[i] === '^' && (s[i + 1] === '2' || s[i + 1] === '3') && (i + 2 >= len || !/\d/.test(s[i + 2]))) {
+      stops.add(i);
       stops.add(i + 2);
       i += 2;
       continue;
     }
 
     // Check for `^(` — power with open paren: cursor before ^ and after (
-    if (s[i] === '^' && s[i+1] === '(') {
-      stops.add(i);       // before ^
-      stops.add(i + 2);   // after (  
+    if (s[i] === '^' && s[i + 1] === '(') {
+      stops.add(i);
+      stops.add(i + 2);
       i += 2;
       continue;
     }
@@ -536,16 +561,9 @@ export function computeCursorStops(expr) {
     // Check longest-first atomic tokens
     let matched = false;
     for (const tok of ATOMIC_TOKENS) {
-      if (tok === '()/(') continue; // handled above
       if (s.slice(i, i + tok.length) === tok) {
-        // Cursor stop: before the token start (already added as i)
         stops.add(i);
-        // If token ends with `(`, add stop after the `(`
-        if (tok.endsWith('(')) {
-          stops.add(i + tok.length);
-        } else {
-          stops.add(i + tok.length);
-        }
+        stops.add(i + tok.length);
         i += tok.length;
         matched = true;
         break;
@@ -554,7 +572,7 @@ export function computeCursorStops(expr) {
     if (matched) continue;
 
     // K_ constant (K_xxx): skip to end of name
-    if (s[i] === 'K' && s[i+1] === '_') {
+    if (s[i] === 'K' && s[i + 1] === '_') {
       let j = i + 2;
       while (j < len && /[A-Z0-9_]/.test(s[j])) j++;
       stops.add(i);
@@ -563,15 +581,7 @@ export function computeCursorStops(expr) {
       continue;
     }
 
-    // Regular identifier/variable (single letter or multi-char not in table): add each char boundary
-    if (/[a-zA-Z_π]/.test(s[i]) || s[i] === '√' || s[i] === '³') {
-      stops.add(i);
-      stops.add(i + 1);
-      i++;
-      continue;
-    }
-
-    // All other chars (digits, operators, parens): every boundary is valid
+    // All other chars (digits, variables, operators, parens, commas): every boundary is valid
     stops.add(i);
     stops.add(i + 1);
     i++;
@@ -583,7 +593,7 @@ export function computeCursorStops(expr) {
 /**
  * Move cursor by dir (+1 or -1) using semantic cursor stops.
  * @param {string} expr - raw expression
- * @param {number} pos - current cursor position  
+ * @param {number} pos - current cursor position
  * @param {number} dir - +1 for right, -1 for left
  * @returns {number} new cursor position
  */
@@ -599,6 +609,124 @@ export function moveCursorSemantic(expr, pos, dir) {
 }
 
 /**
+ * Move cursor vertically inside a fraction:
+ *   dir < 0 (Down ▼): numerator -> denominator
+ *   dir > 0 (Up ▲):   denominator -> numerator
+ * Returns new cursor position, or null if not inside a fraction's matching part.
+ */
+export function moveCursorVertical(expr, pos, dir) {
+  if (!expr) return null;
+  let best = null;
+  let idx = 0;
+  while ((idx = expr.indexOf(')/(', idx)) !== -1) {
+    const numStart = findMatchingOpen(expr, idx);
+    const denEnd = findMatchingClose(expr, idx + 2);
+    if (numStart !== -1 && denEnd !== -1 && pos >= numStart + 1 && pos <= denEnd) {
+      const span = denEnd - numStart;
+      if (!best || span < best.span) {
+        best = { numStart, sepIdx: idx, denEnd, span };
+      }
+    }
+    idx += 3;
+  }
+  if (!best) return null;
+  if (dir < 0 && pos >= best.numStart + 1 && pos <= best.sepIdx) {
+    return best.denEnd;
+  }
+  if (dir > 0 && pos >= best.sepIdx + 3 && pos <= best.denEnd) {
+    return best.sepIdx;
+  }
+  return null;
+}
+
+/**
+ * Smart template-aware deletion at cursor position (like Casio ClassWiz DEL).
+ * Keeps balanced templates intact and cleanly removes empty fractions/roots/functions.
+ * @returns {{ expr: string, cursor: number }}
+ */
+export function deleteAtCursor(expr, pos) {
+  const s = expr || '';
+  const at = Math.min(pos, s.length);
+  if (at <= 0) return { expr: s, cursor: 0 };
+
+  // 1. Inside empty fraction numerator: `(|)/()` -> delete entire `()/()`
+  if (s[at - 1] === '(' && s.slice(at, at + 4) === ')/()') {
+    return { expr: s.slice(0, at - 1) + s.slice(at + 4), cursor: at - 1 };
+  }
+
+  // 2. At start of fraction denominator: `(num)/(|den)` -> unwrap to `num|den`
+  if (at >= 3 && s.slice(at - 3, at) === ')/(') {
+    const numStart = findMatchingOpen(s, at - 3);
+    const denEnd = findMatchingClose(s, at - 1);
+    if (numStart !== -1 && denEnd !== -1) {
+      const numer = s.slice(numStart + 1, at - 3);
+      const denom = s.slice(at, denEnd);
+      return {
+        expr: s.slice(0, numStart) + numer + denom + s.slice(denEnd + 1),
+        cursor: numStart + numer.length,
+      };
+    }
+  }
+
+  // 3. Right after comma separator inside multi-arg template: step left instead of breaking template
+  if (s[at - 1] === ',') {
+    return { expr: s, cursor: at - 1 };
+  }
+
+  // 4. Right after closing `)` of a template (fraction, sqrt, power, function)
+  if (s[at - 1] === ')') {
+    const openIdx = findMatchingOpen(s, at - 1);
+    if (openIdx !== -1) {
+      // 4a. Closing `)` of fraction denominator: `(num)/(den)|`
+      if (openIdx >= 2 && s.slice(openIdx - 2, openIdx) === ')/') {
+        const numStart = findMatchingOpen(s, openIdx - 2);
+        const denInner = s.slice(openIdx + 1, at - 1);
+        if (denInner === '') {
+          if (numStart !== -1 && numStart + 1 === openIdx - 2) {
+            // Completely empty `()/()|` -> delete entire fraction
+            return { expr: s.slice(0, numStart) + s.slice(at), cursor: numStart };
+          }
+          if (numStart !== -1) {
+            // Empty denom `(num)/()|` -> unwrap to `num|`
+            const numer = s.slice(numStart + 1, openIdx - 2);
+            return { expr: s.slice(0, numStart) + numer + s.slice(at), cursor: numStart + numer.length };
+          }
+        }
+        // Non-empty denominator -> delete last unit inside denominator
+        return deleteAtCursor(s, at - 1);
+      }
+      // 4b. Closing `)` of a function or power template: `sqrt(...)|`, `^(...)|`, `logb(...,...)|`
+      if (openIdx > 0 && /[a-zA-Z0-9_^]/.test(s[openIdx - 1])) {
+        const tokStart = moveCursorSemantic(s, openIdx + 1, -1);
+        const inner = s.slice(openIdx + 1, at - 1);
+        if (/^[,\s]*$/.test(inner)) {
+          return { expr: s.slice(0, tokStart) + s.slice(at), cursor: tokStart };
+        }
+        return deleteAtCursor(s, at - 1);
+      }
+    }
+  }
+
+  // 5. Right after an opening atomic token ending in `(`: `sqrt(|...)`, `^(|...)`, `logb(|,)`
+  const prevStop = moveCursorSemantic(s, at, -1);
+  const deleted = s.slice(prevStop, at);
+  if (deleted.endsWith('(')) {
+    const closeIdx = findMatchingClose(s, at - 1);
+    if (closeIdx !== -1) {
+      const inner = s.slice(at, closeIdx);
+      if (/^[,\s]*$/.test(inner)) {
+        return { expr: s.slice(0, prevStop) + s.slice(closeIdx + 1), cursor: prevStop };
+      }
+      // Unwrap template, keep inner content
+      return { expr: s.slice(0, prevStop) + inner + s.slice(closeIdx + 1), cursor: prevStop };
+    }
+  }
+
+  // 6. Standard semantic deletion
+  return { expr: s.slice(0, prevStop) + s.slice(at), cursor: prevStop };
+}
+
+/**
  * Converts a Casio mathematical expression (with optional cursor position) to LaTeX.
  * @param {string} expr - Expression string from Casio calculator
  * @param {object} options - { cursorPos: number | null, inProgress: boolean }
@@ -610,9 +738,10 @@ export function casioToLatex(expr, options = {}) {
     return '';
   }
 
-  let s = (expr || '').trim();
-  if (typeof cursorPos === 'number' && cursorPos >= 0 && cursorPos <= s.length) {
-    s = s.slice(0, cursorPos) + CURSOR_CHAR + s.slice(cursorPos);
+  let s = expr || '';
+  if (typeof cursorPos === 'number' && cursorPos >= 0) {
+    const at = Math.min(cursorPos, s.length);
+    s = s.slice(0, at) + CURSOR_CHAR + s.slice(at);
   }
 
   if (!s) return CURSOR_LATEX;

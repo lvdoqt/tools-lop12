@@ -4,6 +4,7 @@ import { api, releaseResult } from '../api';
 import { useFileResult } from '../useFileResult';
 import { ToastContainer, useToast } from '../components/Toast';
 import {
+  detectDocumentMode,
   fetchKrokiPdf,
   isExamDocument,
   renderTikzWithKroki,
@@ -218,8 +219,8 @@ export default function TexToPdfPage() {
     }
   });
 
-  // Mode: 'exam' (A4 Exam Paper) or 'tikz' (Standalone graphics)
-  const [docType, setDocType] = useState(() => (isExamDocument(input) ? 'exam' : 'tikz'));
+  // Mode: 'exam' (A4 Exam Paper) | 'a4' (Multi-page A4 LaTeX) | 'tikz' (Standalone graphics)
+  const [docType, setDocType] = useState(() => detectDocumentMode(input));
 
   // Exam Configurations
   const [examMode, setExamMode] = useState('student'); // 'student' | 'solution' | 'student_with_answers'
@@ -295,7 +296,8 @@ export default function TexToPdfPage() {
     setLoading(true);
     setCompileStatus('rendering');
 
-    const isExam = docType === 'exam' || isExamDocument(trimmed);
+    const isExam = docType === 'exam';
+    const isMultiPageA4 = docType === 'exam' || docType === 'a4';
 
     try {
       const outputId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `tex-${Date.now()}`;
@@ -305,7 +307,7 @@ export default function TexToPdfPage() {
       let returnedPageCount = null;
 
       const examOptions = {
-        mode: isExam ? 'exam' : 'tikz',
+        mode: docType,
         examMode,
         examCode,
         examOrg,
@@ -392,7 +394,7 @@ export default function TexToPdfPage() {
       setCompileStatus('success');
       setPageCount(returnedPageCount);
 
-      if (isExam || !svg) {
+      if (isMultiPageA4 || !svg) {
         setPreviewTab('pdf');
       }
 
@@ -411,7 +413,9 @@ export default function TexToPdfPage() {
         addToast(
           isExam
             ? '✅ Đã biên dịch Đề thi thành tài liệu PDF A4 thành công!'
-            : '✅ Đã biên dịch TeX/TikZ thành ảnh và PDF',
+            : isMultiPageA4
+              ? '✅ Đã biên dịch LaTeX thành tài liệu PDF A4 nhiều trang chuẩn lề!'
+              : '✅ Đã biên dịch TeX/TikZ thành ảnh và PDF',
           'success',
           4500,
         );
@@ -439,8 +443,9 @@ export default function TexToPdfPage() {
   const loadTemplate = (template) => {
     setInput(template.source);
     setCompileError(null);
-    if (template.id === 'exam2026') {
-      setDocType('exam');
+    const detected = detectDocumentMode(template.source);
+    setDocType(detected);
+    if (detected === 'exam' || detected === 'a4') {
       setPreviewTab('pdf');
     }
   };
@@ -454,8 +459,9 @@ export default function TexToPdfPage() {
       if (typeof content === 'string') {
         setInput(content);
         setCompileError(null);
-        if (isExamDocument(content)) {
-          setDocType('exam');
+        const detected = detectDocumentMode(content);
+        setDocType(detected);
+        if (detected === 'exam' || detected === 'a4') {
           setPreviewTab('pdf');
         }
         addToast(`📂 Đã tải nội dung file ${file.name} (${content.length.toLocaleString()} ký tự)`, 'success');
@@ -520,7 +526,11 @@ export default function TexToPdfPage() {
   };
 
   const sanitizedSvg = svgText
-    ? DOMPurify.sanitize(svgText, { USE_PROFILES: { svg: true, svgFilters: true } })
+    ? DOMPurify.sanitize(svgText, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      ADD_TAGS: ['style', 'use'],
+      ADD_ATTR: ['xlink:href'],
+    })
     : null;
 
   return (
@@ -545,17 +555,27 @@ export default function TexToPdfPage() {
               setPreviewTab('pdf');
             }}
           >
-            🎓 Đề thi TN THPT 2026 (Khổ A4)
+            🎓 Đề thi TN THPT 2026 (A4)
+          </button>
+          <button
+            type="button"
+            className={`tex-type-btn ${docType === 'a4' ? 'is-active' : ''}`}
+            onClick={() => {
+              setDocType('a4');
+              setPreviewTab('pdf');
+            }}
+          >
+            📄 Tài liệu LaTeX (A4 nhiều trang)
           </button>
           <button
             type="button"
             className={`tex-type-btn ${docType === 'tikz' ? 'is-active' : ''}`}
             onClick={() => setDocType('tikz')}
           >
-            📐 Đồ họa TikZ / Đơn trang (Standalone)
+            📐 Đồ họa TikZ (Standalone)
           </button>
           <span style={{ marginLeft: 'auto', fontSize: '0.8rem', color: '#64748b' }}>
-            {docType === 'exam' ? 'Khổ giấy: A4 (210×297 mm)' : 'Kích thước: Tự co giãn theo hình'}
+            {docType === 'tikz' ? 'Kích thước: Tự co giãn theo hình' : 'Khổ A4 (210×297 mm) · Lề chuẩn 2,5 / 2,0 cm'}
           </span>
         </section>
 
@@ -719,7 +739,9 @@ export default function TexToPdfPage() {
                 </label>
               ) : (
                 <span className="exam-badge-a4">
-                  Khổ giấy in: A4 (210×297 mm) — Căn lề chuẩn Bộ GD&ĐT
+                  {docType === 'exam'
+                    ? 'Khổ A4 (210×297 mm) · Lề chuẩn: Trái 2,5cm · Phải 2,0cm · Trên/Dưới 2,2cm'
+                    : 'Khổ A4 nhiều trang · Lề chuẩn: Trái 2,5cm · Phải 2,0cm · Trên/Dưới 2,5cm'}
                 </span>
               )}
 
@@ -732,7 +754,11 @@ export default function TexToPdfPage() {
                 {loading ? (
                   <><span className="spinner" /> Đang tạo PDF A4...</>
                 ) : (
-                  docType === 'exam' ? '▶ Xuất bản PDF Đề thi A4' : '▶ Biên dịch ngay'
+                  docType === 'exam'
+                    ? '▶ Xuất bản PDF Đề thi A4'
+                    : docType === 'a4'
+                      ? '▶ Xuất PDF A4 nhiều trang'
+                      : '▶ Biên dịch ngay'
                 )}
               </button>
             </div>
@@ -747,8 +773,10 @@ export default function TexToPdfPage() {
               <span>⚡</span>
               <span>
                 {docType === 'exam'
-                  ? 'Đang bật chế độ Đề thi A4: Tự động căn trang A4, hỗ trợ đầy đủ 3 phần chuẩn Bộ GD&ĐT 2026, tiếng Việt UTF-8, bảng biến thiên tkz-tab, hình học tkz-euclide và pgfplots.'
-                  : 'Sử dụng công nghệ vẽ Kroki TeX Engine — tự động hỗ trợ tiếng Việt, tkz-tab, tkz-euclide, pgfplots và xuất đầy đủ SVG, PNG, PDF.'}
+                  ? 'Chế độ Đề thi A4: Tự động chia nhiều trang A4 căn lề chuẩn (2,5 / 2,0 / 2,2 cm), hỗ trợ 3 phần Bộ GD&ĐT 2026, tiếng Việt UTF-8, tkz-tab, tkz-euclide và pgfplots.'
+                  : docType === 'a4'
+                    ? 'Chế độ Tài liệu LaTeX A4: Tự động ngắt nhiều trang khổ A4 chuẩn lề in ấn (trái 2,5 cm, phải 2,0 cm, trên/dưới 2,5 cm) kèm đánh số trang, tiếng Việt UTF-8 và hình TikZ.'
+                    : 'Chế độ Đồ họa TikZ (Standalone): Xuất ảnh vector SVG, PNG sắc nét và PDF co sát kích thước hình, hỗ trợ tkz-tab, tkz-euclide, pgfplots.'}
               </span>
             </div>
           </section>

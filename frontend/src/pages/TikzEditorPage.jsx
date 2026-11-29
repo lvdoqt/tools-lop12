@@ -151,7 +151,7 @@ export default function TikzEditorPage() {
 
       try {
         // Fast path: direct Kroki TeX Engine call from browser
-        const krokiRes = await renderTikzWithKroki(trimmed, { signal: abortController.signal });
+        const krokiRes = await renderTikzWithKroki(trimmed, { mode: 'tikz', signal: abortController.signal });
         svg = krokiRes.svg;
 
         const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
@@ -311,7 +311,11 @@ export default function TikzEditorPage() {
   };
 
   const sanitizedSvg = svgText
-    ? DOMPurify.sanitize(svgText, { USE_PROFILES: { svg: true, svgFilters: true } })
+    ? DOMPurify.sanitize(svgText, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      ADD_TAGS: ['style', 'use'],
+      ADD_ATTR: ['xlink:href'],
+    })
     : null;
 
   return (

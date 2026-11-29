@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Background from './components/Background';
+import SeoManager from './components/SeoManager';
 import HomePage from './pages/HomePage';
 import JsonFormatterPage from './pages/JsonFormatterPage';
 import TikzEditorPage from './pages/TikzEditorPage';
@@ -18,6 +19,7 @@ const GradePage = lazy(() => import('./pages/GradePage'));
 export default function App() {
   return (
     <BrowserRouter>
+      <SeoManager />
       <Background />
       <Navbar />
       <Routes>

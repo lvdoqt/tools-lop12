@@ -313,6 +313,41 @@ export function isExamDocument(source) {
 }
 
 /**
+ * Checks if source is primarily a standalone TikZ diagram (not a multi-page LaTeX document).
+ */
+export function isStandaloneTikz(source) {
+  if (!source) return false;
+  const trimmed = source.trim().replace(/^```[\w+-]*\s*$/gm, '').trim();
+  if (/\\documentclass(?:\[[^\]]*\])?\s*\{standalone\}/.test(trimmed)) return true;
+  if (/\\documentclass/.test(trimmed)) return false;
+  if (isExamDocument(trimmed)) return false;
+  // Remove tikzpicture blocks and comments; if little or no text remains, it's a pure TikZ diagram
+  const withoutComments = trimmed.replace(/%.*$/gm, '');
+  const withoutTikz = withoutComments
+    .replace(/\\begin\s*\{center\}|\\end\s*\{center\}/g, '')
+    .replace(/\\usetikzlibrary\s*\{[^}]*\}/g, '')
+    .replace(/\\pgfplotsset\s*\{[^}]*\}/g, '')
+    .replace(/\\begin\s*\{tikzpicture\}[\s\S]*?\\end\s*\{tikzpicture\}/g, '')
+    .trim();
+  if (/\\begin\s*\{tikzpicture\}/.test(withoutComments) && withoutTikz.length < 40) return true;
+  // Raw TikZ commands without \begin{tikzpicture}
+  if (/\\(draw|fill|filldraw|node|coordinate|path|tkzDefPoint|tkzTabInit|tkzDraw|begin\s*\{axis\})\b/.test(withoutComments)
+    && !/\\(section|subsection|chapter|begin\s*\{enumerate\}|begin\s*\{itemize\}|begin\s*\{align)/i.test(withoutComments)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Auto-detect document mode: 'exam' | 'a4' | 'tikz'
+ */
+export function detectDocumentMode(source) {
+  if (isExamDocument(source)) return 'exam';
+  if (isStandaloneTikz(source)) return 'tikz';
+  return 'a4';
+}
+
+/**
  * Match nested braces group { ... }
  */
 function matchGroup(text, start, open = '{', close = '}') {
@@ -545,7 +580,7 @@ export function buildKrokiDocument(source, options = {}) {
   // Strip markdown code fences
   doc = doc.replace(/^```[\w+-]*\s*$/gm, '').trim();
 
-  const mode = options.mode || (isExamDocument(doc) ? 'exam' : 'tikz');
+  const mode = options.mode || detectDocumentMode(doc);
   const examMode = options.examMode || 'student'; // 'student' | 'solution' | 'student_with_answers'
   const examCode = options.examCode || '101';
   const examOrg = options.examOrg || 'BỘ GIÁO DỤC VÀ ĐÀO TẠO';
@@ -556,15 +591,23 @@ export function buildKrokiDocument(source, options = {}) {
   if (doc.includes('\\documentclass')) {
     // Replace T5 fontenc with T1 because Kroki lacks vntex t5enc.def
     doc = doc.replace(/\\usepackage\s*\[\s*T5\s*\]\s*\{\s*fontenc\s*\}/g, '\\usepackage[T1]{fontenc}');
-    // Remove unsupported vietnamese babel option
+    // Remove unsupported vietnamese packages/options in Kroki TeXLive
+    doc = doc.replace(/\\usepackage\s*(?:\[[^\]]*\])?\s*\{\s*(?:vietnam|vntex)\s*\}/g, '');
     doc = doc.replace(/\\usepackage\s*\[\s*vietnamese\s*\]\s*\{\s*babel\s*\}/g, '');
     // Cap pgfplots compat
     doc = doc.replace(/(\\pgfplotsset\s*\{\s*compat\s*=\s*)([2-9]\.\d+|1\.(?:19|\d{3,}))(\s*\})/g, '$11.18$3');
 
     const preamble = doc.split('\\begin{document}')[0];
     const preambleClean = preamble.replace(/%.*$/gm, '');
+    const isStandaloneClass = /\\documentclass(?:\[[^\]]*\])?\s*\{standalone\}/.test(preambleClean);
     let injections = '';
 
+    // Ensure tikz is loaded when tikzpicture is used without tikz option/package
+    const hasTikzLoaded = /\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\btikz\b[^}]*\}/.test(preambleClean)
+      || /\\documentclass\[[^\]]*\btikz\b[^\]]*\]\s*\{standalone\}/.test(preambleClean);
+    if (/\\begin\s*\{tikzpicture\}/.test(doc) && !hasTikzLoaded) {
+      injections += '\\usepackage{tikz}\n';
+    }
     if (/\\tkzTab/.test(doc) && !/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\btkz-tab\b[^}]*\}/.test(preambleClean)) {
       injections += '\\usepackage{tkz-tab}\n';
     }
@@ -575,14 +618,27 @@ export function buildKrokiDocument(source, options = {}) {
       injections += '\\usepackage{pgfplots}\n\\pgfplotsset{compat=1.18}\n';
     }
     if (!doc.includes('\\DeclareUnicodeCharacter{0110}')) {
+      if (!/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bfontenc\b[^}]*\}/.test(preambleClean)) {
+        injections += '\\usepackage[T1]{fontenc}\n';
+      }
+      if (!/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\binputenc\b[^}]*\}/.test(preambleClean)) {
+        injections += '\\usepackage[utf8]{inputenc}\n';
+      }
       injections += VIETNAMESE_DECLS + '\n';
     }
     if (/\\begin\{ex\}|\\choice|\\loigiai|\\immini|\\heva|\\hoac/.test(doc) && !doc.includes('\\newenvironment{ex}')) {
       injections += EX_ENVIRONMENT_DECLS + '\n';
     }
 
-    // Always inject standalone handlebox preventer so TikZ pictures don't shrink document pages
-    injections += `\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}}\n\\makeatother\n`;
+    // For non-standalone A4 documents without geometry, apply standard A4 margins
+    if (!isStandaloneClass && !/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bgeometry\b[^}]*\}/.test(preambleClean)) {
+      injections += '\\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.0cm]{geometry}\n';
+    }
+
+    // Only neutralize \sa@handlebox in non-standalone docs that load standalone package
+    if (!isStandaloneClass && /\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bstandalone\b[^}]*\}/.test(preambleClean)) {
+      injections += '\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}}\n\\makeatother\n';
+    }
 
     if (injections) {
       doc = doc.replace('\\begin{document}', `${injections}\\begin{document}`);
@@ -640,10 +696,10 @@ export function buildKrokiDocument(source, options = {}) {
       examMode,
     });
 
-    return `\\documentclass[a4paper,10pt]{article}
+    return `\\documentclass[a4paper,11pt]{article}
 \\usepackage[utf8]{inputenc}
 \\usepackage[T1]{fontenc}
-\\usepackage[a4paper,top=1.8cm,bottom=1.8cm,left=1.8cm,right=1.5cm]{geometry}
+\\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.5cm,right=2.0cm,headheight=15pt,headsep=0.6cm,footskip=0.9cm,includeheadfoot]{geometry}
 \\usepackage{amsmath,amssymb}
 \\usepackage{tikz}
 \\usepackage{tkz-tab}
@@ -655,25 +711,19 @@ export function buildKrokiDocument(source, options = {}) {
 \\usepackage{lastpage}
 \\pagestyle{fancy}
 \\fancyhf{}
-\\lhead{\\small\\textbf{${examOrg}}}
-\\rhead{\\small\\textbf{${examTitle} - ${examSubject}}}
-\\lfoot{\\small\\textit{Trang \\thepage/\\pageref{LastPage}}}
-\\rfoot{\\small\\textbf{Mã đề thi ${examCode}}}
+\\lhead{\\footnotesize\\textbf{${examOrg}}}
+\\rhead{\\footnotesize\\textbf{${examSubject}}}
+\\lfoot{\\footnotesize\\textit{Trang \\thepage/\\pageref{LastPage}}}
+\\rfoot{\\footnotesize\\textbf{Mã đề thi ${examCode}}}
 \\renewcommand{\\headrulewidth}{0.4pt}
 \\renewcommand{\\footrulewidth}{0.4pt}
-
-\\makeatletter
-\\AtBeginDocument{\\def\\sa@handlebox{}}
-\\makeatother
+\\emergencystretch=1.5em
 
 ${VIETNAMESE_DECLS}
 ${EX_ENVIRONMENT_DECLS}
 ${modeDecls}
 
 \\begin{document}
-\\makeatletter
-\\def\\sa@handlebox{}
-\\makeatother
 
 ${examHeaderBox}
 
@@ -687,8 +737,47 @@ ${answerTableTex}
 `;
   }
 
+  // Standard Multi-page A4 LaTeX Document Mode
+  if (mode === 'a4') {
+    return `\\documentclass[a4paper,11pt]{article}
+\\usepackage[utf8]{inputenc}
+\\usepackage[T1]{fontenc}
+\\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.0cm,headheight=14pt,footskip=1.0cm,includeheadfoot]{geometry}
+\\usepackage{amsmath,amssymb,amsthm}
+\\usepackage{enumitem}
+\\usepackage{booktabs}
+\\usepackage{array}
+\\usepackage{tikz}
+\\usepackage{tkz-tab}
+\\usepackage{tkz-euclide}
+\\usepackage{pgfplots}
+\\pgfplotsset{compat=1.18}
+\\usetikzlibrary{arrows.meta,automata,backgrounds,calc,decorations.pathmorphing,intersections,matrix,patterns,positioning,shapes.geometric}
+\\usepackage{fancyhdr}
+\\usepackage{lastpage}
+\\pagestyle{fancy}
+\\fancyhf{}
+\\cfoot{\\footnotesize\\textit{Trang \\thepage/\\pageref{LastPage}}}
+\\renewcommand{\\headrulewidth}{0pt}
+\\renewcommand{\\footrulewidth}{0pt}
+\\emergencystretch=1.5em
+
+${VIETNAMESE_DECLS}
+${EX_ENVIRONMENT_DECLS}
+
+\\begin{document}
+${doc}
+\\end{document}
+`;
+  }
+
   // Standalone TikZ Diagram Mode
-  return `\\documentclass[tikz,varwidth=18cm,border=10pt]{standalone}
+  // Auto-wrap raw TikZ commands if user omitted \begin{tikzpicture}...\end{tikzpicture}
+  const tikzBody = /\\begin\s*\{tikzpicture\}/.test(doc)
+    ? doc
+    : `\\begin{tikzpicture}\n${doc}\n\\end{tikzpicture}`;
+
+  return `\\documentclass[tikz,border=10pt]{standalone}
 \\usepackage[T1]{fontenc}
 \\usepackage[utf8]{inputenc}
 \\usepackage{amsmath,amssymb}
@@ -700,7 +789,7 @@ ${answerTableTex}
 ${VIETNAMESE_DECLS}
 ${EX_ENVIRONMENT_DECLS}
 \\begin{document}
-${doc}
+${tikzBody}
 \\end{document}
 `;
 }
@@ -720,19 +809,22 @@ export function parseKrokiError(raw) {
 }
 
 /**
- * Render TikZ code or Exam to PDF/SVG via Kroki TeX Engine.
+ * Render TikZ code, A4 LaTeX document, or Exam to PDF/SVG via Kroki TeX Engine.
  */
 export async function renderTikzWithKroki(source, options = {}) {
   const { signal } = options;
-  const isExam = options.mode === 'exam' || (options.mode !== 'tikz' && isExamDocument(source));
-  const document = buildKrokiDocument(source, { ...options, mode: isExam ? 'exam' : 'tikz' });
+  const resolvedMode = options.mode || detectDocumentMode(source);
+  const isExam = resolvedMode === 'exam';
+  const isMultiPage = resolvedMode === 'exam' || resolvedMode === 'a4';
+  const document = buildKrokiDocument(source, { ...options, mode: resolvedMode });
 
-  // For exams, we directly compile to PDF (skip /svg to avoid single-page cutoff and timeout)
-  if (isExam) {
+  // For multi-page A4 documents and exams, directly compile to PDF (skip /svg to avoid single-page cutoff)
+  if (isMultiPage) {
     const pdfBlob = await fetchKrokiPdf(document, { signal });
     return {
       document,
-      isExam: true,
+      isExam,
+      isMultiPage: true,
       pdfBlob,
       svg: null,
     };

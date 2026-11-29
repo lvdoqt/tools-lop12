@@ -550,19 +550,39 @@ def build_document(
         is_exam = is_exam_document(source)
 
     if "\\documentclass" in source:
+        # Clean unsupported Vietnamese packages/options in Kroki TeXLive
+        source = re.sub(r"\\usepackage\s*\[\s*T5\s*\]\s*\{\s*fontenc\s*\}", r"\\usepackage[T1]{fontenc}", source)
+        source = re.sub(r"\\usepackage\s*(?:\[[^\]]*\])?\s*\{\s*(?:vietnam|vntex)\s*\}", "", source)
+        source = re.sub(r"\\usepackage\s*\[\s*vietnamese\s*\]\s*\{\s*babel\s*\}", "", source)
         # Full documents may already load packages
         preamble = source.split(r"\begin{document}", 1)[0]
         preamble_clean = re.sub(r"(?m)(?<!\\)%.*$", "", preamble)
+        is_standalone = bool(re.search(r"\\documentclass(?:\[[^\]]*\])?\s*\{standalone\}", preamble_clean))
+        has_tikz = bool(
+            re.search(r"\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\btikz\b[^}]*\}", preamble_clean)
+            or re.search(r"\\documentclass\[[^\]]*\btikz\b[^\]]*\]\s*\{standalone\}", preamble_clean)
+        )
         has_tkz_tab = re.search(
             r"\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\btkz-tab\b[^}]*\}",
             preamble_clean,
         )
         injections = ""
+        if r"\begin{tikzpicture}" in source and not has_tikz:
+            injections += "\\usepackage{tikz}\n"
         if r"\tkzTab" in source and not has_tkz_tab:
             injections += "\\usepackage{tkz-tab}\n"
+        if r"\DeclareUnicodeCharacter{0110}" not in source:
+            if not re.search(r"\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bfontenc\b[^}]*\}", preamble_clean):
+                injections += "\\usepackage[T1]{fontenc}\n"
+            if not re.search(r"\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\binputenc\b[^}]*\}", preamble_clean):
+                injections += "\\usepackage[utf8]{inputenc}\n"
+            injections += VIETNAMESE_UNICODE_DECLS + "\n"
         if re.search(r"\\begin\{ex\}|\\choice|\\loigiai|\\immini|\\heva|\\hoac", source) and "\\newenvironment{ex}" not in preamble:
             injections += EX_ENVIRONMENT_DECLS + "\n"
-        injections += "\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}}\n\\makeatother\n"
+        if not is_standalone and not re.search(r"\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bgeometry\b[^}]*\}", preamble_clean):
+            injections += "\\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.0cm]{geometry}\n"
+        if not is_standalone and re.search(r"\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bstandalone\b[^}]*\}", preamble_clean):
+            injections += "\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}}\n\\makeatother\n"
         if injections:
             source = source.replace(r"\begin{document}", f"{injections}\\begin{{document}}", 1)
         return source
@@ -606,10 +626,10 @@ def build_document(
 
         header_box = build_exam_header({**cfg, "exam_mode": exam_mode})
 
-        return f"""\\documentclass[a4paper,10pt]{{article}}
+        return f"""\\documentclass[a4paper,11pt]{{article}}
 \\usepackage[utf8]{{inputenc}}
 \\usepackage[T1]{{fontenc}}
-\\usepackage[a4paper,top=1.8cm,bottom=1.8cm,left=1.8cm,right=1.5cm]{{geometry}}
+\\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.5cm,right=2.0cm,headheight=15pt,headsep=0.6cm,footskip=0.9cm,includeheadfoot]{{geometry}}
 \\usepackage{{amsmath,amssymb}}
 \\usepackage{{tikz}}
 \\usepackage{{tkz-tab}}
@@ -621,25 +641,19 @@ def build_document(
 \\usepackage{{lastpage}}
 \\pagestyle{{fancy}}
 \\fancyhf{{}}
-\\lhead{{\\small\\textbf{{{org}}}}}
-\\rhead{{\\small\\textbf{{{title} - {subject}}}}}
-\\lfoot{{\\small\\textit{{Trang \\thepage/\\pageref{{LastPage}}}}}}
-\\rfoot{{\\small\\textbf{{Mã đề thi {code}}}}}
+\\lhead{{\\footnotesize\\textbf{{{org}}}}}
+\\rhead{{\\footnotesize\\textbf{{{subject}}}}}
+\\lfoot{{\\footnotesize\\textit{{Trang \\thepage/\\pageref{{LastPage}}}}}}
+\\rfoot{{\\footnotesize\\textbf{{Mã đề thi {code}}}}}
 \\renewcommand{{\\headrulewidth}}{{0.4pt}}
 \\renewcommand{{\\footrulewidth}}{{0.4pt}}
-
-\\makeatletter
-\\AtBeginDocument{{\\def\\sa@handlebox{{}}}}
-\\makeatother
+\\emergencystretch=1.5em
 
 {VIETNAMESE_UNICODE_DECLS}
 {EX_ENVIRONMENT_DECLS}
 {mode_decls}
 
 \\begin{{document}}
-\\makeatletter
-\\def\\sa@handlebox{{}}
-\\makeatother
 
 {header_box}
 
@@ -652,7 +666,8 @@ def build_document(
 \\end{{document}}
 """
 
-    return f"""\\documentclass[tikz,varwidth=18cm,border=10pt]{{standalone}}
+    tikz_body = source if re.search(r"\\begin\s*\{tikzpicture\}", source) else f"\\begin{{tikzpicture}}\n{source}\n\\end{{tikzpicture}}"
+    return f"""\\documentclass[tikz,border=10pt]{{standalone}}
 \\usepackage[T1]{{fontenc}}
 \\usepackage[utf8]{{inputenc}}
 \\usepackage{{amsmath,amssymb}}
@@ -664,7 +679,7 @@ def build_document(
 {VIETNAMESE_UNICODE_DECLS}
 {EX_ENVIRONMENT_DECLS}
 \\begin{{document}}
-{source}
+{tikz_body}
 \\end{{document}}
 """
 

@@ -210,7 +210,13 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="footer">
-        <p>© 2026 <strong>Công cụ cho Toán</strong> — Hỗ trợ dạy và học Toán.</p>
+        <p>
+          © 2026 <strong>Công cụ cho Toán</strong> — Hỗ trợ dạy và học Toán. Thuộc hệ sinh thái{' '}
+          <a href="https://lop12.com" target="_blank" rel="noopener noreferrer">
+            Lop12.com
+          </a>
+          .
+        </p>
       </footer>
     </main>
   );

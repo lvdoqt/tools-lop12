@@ -8,6 +8,7 @@
     "prebuild": "node scripts/sync-tikzjax-assets.mjs",
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node scripts/generate-seo-files.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
   },
