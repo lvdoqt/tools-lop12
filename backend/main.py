@@ -23,6 +23,7 @@ from lxml import etree
 
 if __package__:
     from .services.tikz_renderer import render_tikz
+    from .services.stex_compiler import get_stex_status, compile_stex
     from .services.latex_quiz import parse_quiz
     from .services.quiz_svg import render_compat_svg
     from .services.cloudinary_upload import cloudinary_config, upload_svg
@@ -45,6 +46,7 @@ if __package__:
     )
 else:
     from services.tikz_renderer import render_tikz
+    from services.stex_compiler import get_stex_status, compile_stex
     from services.latex_quiz import parse_quiz
     from services.quiz_svg import render_compat_svg
     from services.cloudinary_upload import cloudinary_config, upload_svg
@@ -118,6 +120,54 @@ app.add_middleware(
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "message": "Công cụ cho Toán API 2.1 đang hoạt động 🚀"}
+
+
+# ===================================================
+#   S.TEX LOCAL LATEX COMPILER ENDPOINTS
+# ===================================================
+
+class StexFileItem(BaseModel):
+    name: str = Field(min_length=1, max_length=180)
+    content: Optional[str] = None
+    base64: Optional[str] = None
+
+
+class StexCompileRequest(BaseModel):
+    main: str = Field(default="main.tex", min_length=1, max_length=180)
+    files: List[StexFileItem] = Field(min_length=1, max_length=400)
+    engine: str = Field(default="pdflatex", pattern="^(pdflatex|xelatex)$")
+    keep: bool = True
+    session: Optional[str] = Field(default="stex-local", max_length=80)
+    quick: bool = False
+
+
+@app.get("/api/stex/status")
+async def stex_status():
+    data = await run_in_threadpool(get_stex_status)
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/stex/compile")
+async def stex_compile(request: StexCompileRequest):
+    try:
+        files_payload = [f.model_dump() for f in request.files]
+        data = await run_in_threadpool(
+            compile_stex,
+            request.main,
+            files_payload,
+            request.engine,
+            request.keep,
+            request.session,
+            request.quick,
+        )
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    except Exception as exc:
+        logger.exception("S.TeX compile failed")
+        raise HTTPException(500, str(exc))
 
 
 # ===================================================

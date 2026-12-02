@@ -1,0 +1,530 @@
+% sangtex.sty — bộ giao diện cho tài liệu dạy học tiếng Việt (S.Tex)
+% Dùng được với pdfLaTeX và XeLaTeX. Chủ đề màu: xanh (mặc định), tim, ngoc, do, cam, den.
+%   \usepackage[tim]{sangtex}      hoặc đổi giữa chừng:  \sangmau{ngoc}
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{sangtex}[2026/11/29 v1.0 S.Tex]
+
+\RequirePackage{iftex}
+\ifPDFTeX\RequirePackage[utf8]{vietnam}\fi
+\RequirePackage{xcolor}
+\RequirePackage{tikz}
+\usetikzlibrary{calc,angles,quotes,shadows,patterns,positioning,decorations.pathmorphing}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{fancyhdr,lastpage}
+\RequirePackage{tabularx,array,multirow}
+\RequirePackage{etoolbox}
+
+% ex_test nạp xtab để kẻ bảng trong môi trường nhiều cột; từ LaTeX 2025, gói array mới làm xtab báo "Extra }".
+% Chỉ với bản mới mới thay bằng bảng thường (bảng không tự ngắt cột).
+\@ifpackageloaded{xtab}{\@ifpackageloaded{array}{\@ifpackagelater{array}{2025/06/01}{%
+  \renewenvironment{xtabular}[1]{\begin{tabular}{#1}}{\end{tabular}}}{}}{}}{}
+
+% ---------------- Màu chủ đề ----------------
+\newcommand{\sangmau}[1]{\csuse{sang@mau@#1}}
+\newcommand{\sang@dinhnghiamau}[4]{% tên, đậm, vừa, nhạt
+  \csdef{sang@mau@#1}{%
+    \definecolor{sangdam}{HTML}{#2}\definecolor{sangvua}{HTML}{#3}\definecolor{sangnhat}{HTML}{#4}}}
+\sang@dinhnghiamau{xanh}{0B4F8A}{1E7FD0}{EAF4FD}
+\sang@dinhnghiamau{tim}{4C1D95}{7C3AED}{F3EEFE}
+\sang@dinhnghiamau{ngoc}{0F5E59}{0D9488}{E8F7F5}
+\sang@dinhnghiamau{do}{8B1E2D}{D3374E}{FDEDEF}
+\sang@dinhnghiamau{cam}{9A3412}{EA7317}{FFF3E6}
+\sang@dinhnghiamau{den}{111111}{555555}{F2F2F2}
+\sang@dinhnghiamau{hong}{9D174D}{DB2777}{FDF0F7}
+\sang@dinhnghiamau{hophach}{7C4A03}{D97706}{FEF6E7}
+\sang@dinhnghiamau{than}{1F2937}{4B5563}{F3F4F6}
+\sang@dinhnghiamau{cham}{312E81}{4F46E5}{EEF0FE}
+% Mỗi chủ đề có thêm màu phụ "sangphu" để pha chuyển sắc.
+\newcommand{\sang@mauphu}[2]{\csappto{sang@mau@#1}{\definecolor{sangphu}{HTML}{#2}}}
+\sang@mauphu{xanh}{06B6D4}\sang@mauphu{tim}{EC4899}\sang@mauphu{ngoc}{84CC16}\sang@mauphu{do}{F59E0B}\sang@mauphu{cam}{F43F5E}
+\sang@mauphu{den}{9CA3AF}\sang@mauphu{hong}{F97316}\sang@mauphu{hophach}{EF4444}\sang@mauphu{than}{38BDF8}\sang@mauphu{cham}{A855F7}
+% Chủ đề rực hơn: bien, hoanghon, rung, hoanggia, sanho, nho
+\sang@dinhnghiamau{bien}{075985}{0284C7}{E0F2FE}\sang@mauphu{bien}{2DD4BF}
+\sang@dinhnghiamau{hoanghon}{9F1239}{E11D48}{FFF1F2}\sang@mauphu{hoanghon}{FB923C}
+\sang@dinhnghiamau{rung}{14532D}{15803D}{ECFDF5}\sang@mauphu{rung}{EAB308}
+\sang@dinhnghiamau{hoanggia}{1E1B4B}{4338CA}{EEF2FF}\sang@mauphu{hoanggia}{F59E0B}
+\sang@dinhnghiamau{sanho}{BE123C}{F43F5E}{FFF1F2}\sang@mauphu{sanho}{FBBF24}
+\sang@dinhnghiamau{nho}{581C87}{9333EA}{FAF5FF}\sang@mauphu{nho}{22D3EE}
+\sangmau{xanh}
+\DeclareOption*{\sangmau{\CurrentOption}}
+\ProcessOptions\relax
+
+% ---------------- Đầu đề thi ----------------
+% Giữ tên trường trên một dòng: nếu quá rộng thì thu nhỏ cho vừa cột.
+\newsavebox{\sang@hopdong}
+\newcommand{\sangvuadong}[1]{\sbox{\sang@hopdong}{#1}%
+  \ifdim\wd\sang@hopdong>\linewidth\resizebox{\linewidth}{!}{\usebox{\sang@hopdong}}\else\usebox{\sang@hopdong}\fi}
+% \sangdaude{Sở/Phòng}{Trường}{Tên kỳ thi}{Môn}{Thời gian}{Mã đề}
+\newcommand{\sangdaude}[6]{%
+  \noindent\begin{minipage}[t]{0.42\linewidth}\centering
+    \sangvuadong{#1}\\ \sangvuadong{\textbf{#2}}\\[-2pt] \rule{2.6cm}{0.5pt}\\ \textit{(Đề gồm \pageref*{LastPage} trang)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.57\linewidth}\centering
+    \textbf{#3}\\ \textbf{Môn: #4}\\ \textit{Thời gian làm bài: #5, không kể thời gian phát đề}
+  \end{minipage}\par\medskip
+  \noindent Họ, tên thí sinh: \dotfill\ Số báo danh: \makebox[2.8cm]{\dotfill}%
+  \ifstrempty{#6}{}{\quad\fbox{\bfseries Mã đề #6}}\par\medskip}
+
+% \sangphan{I}{Câu trắc nghiệm nhiều phương án lựa chọn.}{hướng dẫn}
+\newcommand{\sangphan}[3]{\par\medskip\noindent\textbf{PHẦN #1. #2} #3\par\smallskip}
+\newcommand{\sanghet}{\par\medskip\centerline{\textbf{--------- HẾT ---------}}\par
+  \noindent\textit{-- Thí sinh không được sử dụng tài liệu.}\\ \textit{-- Giám thị không giải thích gì thêm.}\par}
+
+% Chân trang "Trang x/y - Mã đề"
+\newcommand{\sangchantrang}[1]{%
+  \pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}\renewcommand{\footrulewidth}{0.4pt}%
+  \fancyfoot[R]{\small Trang \thepage/\pageref*{LastPage}\ifstrempty{#1}{}{ -- Mã đề #1}}}
+
+% Đầu trang cho tài liệu giảng dạy
+\newcommand{\sangdautrang}[2]{%
+  \pagestyle{fancy}\fancyhf{}\setlength{\headheight}{16pt}%
+  \fancyhead[L]{\small\color{sangdam}\bfseries #1}\fancyhead[R]{\small\color{sangvua}\itshape #2}%
+  \fancyfoot[C]{\small\color{sangdam}\thepage}%
+  \renewcommand{\headrule}{\color{sangvua}\hrule height 1pt}}
+
+% Khung điểm và lời phê
+\newcommand{\sangkhungdiem}{%
+  \noindent\begin{tabularx}{\linewidth}{|>{\centering\arraybackslash}p{2.6cm}|X|}
+  \hline \textbf{Điểm} & \multicolumn{1}{c|}{\textbf{Lời phê của thầy, cô giáo}}\\
+  \hline & \rule{0pt}{1.8cm}\\ \hline
+  \end{tabularx}\par\medskip}
+
+% ---------------- Tiêu đề chuyên đề ----------------
+% \sangtieude{nhãn nhỏ}{Tiêu đề lớn}
+\newcommand{\sangtieude}[2]{\sangtieudenoi{#1}{#2}}
+
+% \sangmuc{Tên mục}
+\newcounter{sangmuc}
+\newcommand{\sangmuc}[1]{%
+  \stepcounter{sangmuc}\par\medskip\noindent
+  \tikz[baseline=(n.base)]{\fill[sangphu] (0.07,-0.07) circle (0.31); \node[fill=sangdam,text=white,circle,minimum size=0.62cm,inner sep=0pt,font=\bfseries] (n) at (0,0) {\Roman{sangmuc}};}%
+  \ \ {\large\bfseries\color{sangdam}#1}\par\nobreak\vskip2pt
+  \noindent\tikz{\shade[left color=sangvua,right color=white] (0,0) rectangle (\linewidth,0.075);}\nobreak\par\smallskip}
+
+% ---------------- Hộp sư phạm ----------------
+\newcounter{sangdinhli}
+\tcbset{sanghop/.style={enhanced,breakable,colback=sangnhat!65!white,colframe=sangvua,boxrule=0.8pt,arc=7pt,
+  before skip=11pt,after skip=9pt,fonttitle=\bfseries,coltitle=white,drop fuzzy shadow=black!22,
+  attach boxed title to top left={xshift=10pt,yshift*=-\tcboxedtitleheight/2},
+  boxed title style={arc=7pt,boxrule=0pt,interior style={left color=sangdam,right color=sangvua}},top=9pt}}
+\newtcolorbox{sangdinhnghia}[1][]{sanghop,title={Định nghĩa\ifstrempty{#1}{}{: #1}}}
+\newtcolorbox{sangdinhli}[1][]{sanghop,before title={\stepcounter{sangdinhli}},title={Định lí \thesangdinhli\ifstrempty{#1}{}{ (#1)}}}
+\newtcolorbox{sangghinho}[1][Ghi nhớ]{sanghop,title={#1}}
+\newtcolorbox{sangphuongphap}[1][Phương pháp giải]{sanghop,colback=sangphu!7,colframe=sangphu,
+  boxed title style={arc=7pt,boxrule=0pt,interior style={left color=sangvua,right color=sangphu}},title={#1}}
+\newtcolorbox{sangchuy}[1][Chú ý]{sanghop,colback=orange!6,colframe=orange!85!black,boxed title style={arc=7pt,boxrule=0pt,colback=orange!85!black},title={#1}}
+
+% Dòng kẻ cho học sinh viết: \sangdong{5}
+\newcount\sang@dong
+\newcommand{\sangdong}[1]{\par\sang@dong=0
+  \loop\ifnum\sang@dong<#1 \advance\sang@dong1 \noindent{\color{gray}\dotfill}\par\vspace{4pt}\repeat}
+% Ô trống để điền: \sangtrong[2cm]
+\newcommand{\sangtrong}[1][1.6cm]{\tikz[baseline=-2pt]\draw[sangvua,dashed,rounded corners=2pt] (0,-6pt) rectangle (#1,10pt);}
+
+% ---------------- Bìa tài liệu ----------------
+% \sangbia{nhãn trên}{Tiêu đề}{Phụ đề}{Tác giả}{Đơn vị -- năm}
+\newcommand{\sangbia}[5]{%
+  \thispagestyle{empty}%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[sangdam] (current page.north west) rectangle ([yshift=-11.5cm]current page.north east);
+    \fill[sangvua] ([yshift=-11.5cm]current page.north west) -- ([yshift=-13.4cm]current page.north west)
+      -- ([yshift=-11.5cm]current page.north east) -- cycle;
+    \foreach \r/\o in {5.5/0.10,4/0.14,2.5/0.18} \fill[white,opacity=\o] ([xshift=-1.5cm,yshift=-2cm]current page.north east) circle (\r);
+    \node[white,font=\large\bfseries] at ([yshift=-3.2cm]current page.north) {\MakeUppercase{#1}};
+    \node[white,font=\fontsize{34}{42}\selectfont\bfseries,align=center,text width=16cm] at ([yshift=-6.4cm]current page.north) {#2};
+    \node[white,font=\Large\itshape,align=center,text width=15cm] at ([yshift=-9.4cm]current page.north) {#3};
+    \draw[sangvua,line width=1.4pt] ([xshift=-4cm,yshift=7.2cm]current page.south) -- ([xshift=4cm,yshift=7.2cm]current page.south);
+    \node[sangdam,font=\LARGE\bfseries] at ([yshift=6cm]current page.south) {#4};
+    \node[sangdam,font=\large] at ([yshift=4.6cm]current page.south) {#5};
+    \fill[sangdam] (current page.south west) rectangle ([yshift=1.2cm]current page.south east);
+  \end{tikzpicture}\mbox{}\clearpage}
+% ---------------- Thông tin đề và 8 kiểu đầu đề ----------------
+% \sangkhaibao{Sở}{Trường}{Kỳ thi}{Môn}{Thời gian}{Mã đề}   rồi   \sangdauthi{kiểu}
+% Kiểu: chuan, khung, dai, logo, bang, gon, hoavan, diem
+\def\sang@so{SỞ GIÁO DỤC VÀ ĐÀO TẠO}
+\def\sang@truong{TRƯỜNG THPT NGUYỄN HỮU CẢNH}
+\def\sang@ky{ĐỀ KIỂM TRA}
+\def\sang@mon{TOÁN}
+\def\sang@tg{90 phút}
+\def\sang@ma{}
+\def\sang@tat{NHC}
+\newcommand{\sangkhaibao}[6]{\def\sang@so{#1}\def\sang@truong{#2}\def\sang@ky{#3}\def\sang@mon{#4}\def\sang@tg{#5}\def\sang@ma{#6}}
+\newcommand{\sangviettat}[1]{\def\sang@tat{#1}}
+\newcommand{\sang@made}{\ifdefempty{\sang@ma}{}{\fbox{\bfseries Mã đề \sang@ma}}}
+\newcommand{\sang@hoten}{\par\smallskip\noindent Họ và tên thí sinh: \dotfill\ Lớp: \makebox[2.4cm]{\dotfill}\ SBD: \makebox[2.4cm]{\dotfill}\par\medskip}
+\newcommand{\sang@thoigian}{\textit{Thời gian làm bài: \sang@tg, không kể thời gian phát đề}}
+\newcommand{\sangdauthi}[1]{\csuse{sang@dau@#1}}
+\csdef{sang@dau@chuan}{\sangdaude{\sang@so}{\sang@truong}{\sang@ky}{\sang@mon}{\sang@tg}{\sang@ma}}
+\csdef{sang@dau@khung}{%
+  \noindent\renewcommand{\arraystretch}{1.25}%
+  \begin{tabularx}{\linewidth}{|>{\centering\arraybackslash}m{0.38\linewidth}|>{\centering\arraybackslash}X|}
+  \hline \sangvuadong{\sang@so}\newline\sangvuadong{\textbf{\sang@truong}} & \textbf{\sang@ky}\newline\textbf{Môn: \sang@mon}\newline\sang@thoigian\\
+  \hline \textit{(Đề gồm \pageref*{LastPage} trang)}\hfill & \sang@made\\ \hline
+  \end{tabularx}\sang@hoten}
+\csdef{sang@dau@dai}{%
+  \noindent\begin{tikzpicture}
+  \node[fill=sangdam,text=white,rounded corners=5pt,text width=\linewidth-18pt,inner sep=9pt,align=center] (a)
+    {\small\sang@so\ --- \textbf{\sang@truong}\\[3pt]\large\bfseries\sang@ky\\[2pt]\Large\bfseries MÔN: \sang@mon};
+  \node[below=3pt of a,fill=sangnhat,rounded corners=3pt,text width=\linewidth-18pt,inner sep=5pt,align=center] {\sang@thoigian\ifdefempty{\sang@ma}{}{\quad\textbullet\quad\textbf{Mã đề \sang@ma}}};
+  \end{tikzpicture}\sang@hoten}
+\csdef{sang@dau@logo}{%
+  \noindent\begin{minipage}[c]{0.17\linewidth}\centering
+    \tikz{\draw[sangdam,line width=1.8pt] (0,0) circle (1.05); \draw[sangvua,line width=0.6pt] (0,0) circle (0.88);
+    \node[sangdam,font=\bfseries\large] at (0,0) {\sang@tat};}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.62\linewidth}\centering
+    \sangvuadong{\sang@so}\\ \sangvuadong{\textbf{\color{sangdam}\sang@truong}}\\[2pt] \textbf{\sang@ky}\\ \textbf{Môn: \sang@mon}\\ \sang@thoigian
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.18\linewidth}\raggedleft\sang@made\end{minipage}\par
+  \noindent{\color{sangdam}\rule{\linewidth}{1.4pt}}\sang@hoten}
+\csdef{sang@dau@bang}{%
+  \noindent\renewcommand{\arraystretch}{1.3}%
+  \begin{tabularx}{\linewidth}{|>{\columncolor{sangnhat}\centering\arraybackslash}m{4.6cm}|>{\centering\arraybackslash}X|>{\columncolor{sangnhat}\centering\arraybackslash}m{2.6cm}|}
+  \hline \sangvuadong{\small\textbf{\sang@truong}}\newline\footnotesize TỔ TOÁN & \textbf{\sang@ky}\newline Môn: \textbf{\sang@mon} --- \textit{\sang@tg} & \ifdefempty{\sang@ma}{}{\small Mã đề\newline\Large\bfseries\sang@ma}\\ \hline
+  \end{tabularx}\sang@hoten}
+\csdef{sang@dau@gon}{%
+  \begin{center}\textbf{\sang@truong}\par\smallskip{\large\bfseries\color{sangdam}\sang@ky\ -- \sang@mon}\par\smallskip
+  \textit{Thời gian: \sang@tg}\ifdefempty{\sang@ma}{}{\quad --\quad Mã đề \textbf{\sang@ma}}\end{center}
+  \noindent{\color{sangvua}\rule{\linewidth}{0.8pt}}\sang@hoten}
+\csdef{sang@dau@hoavan}{%
+  \noindent\begin{tikzpicture}
+  \node[text width=\linewidth-34pt,inner sep=13pt,align=center] (a) {\small\sang@so\\ \textbf{\sang@truong}\\[4pt]{\Large\bfseries\color{sangdam}\sang@ky}\\[2pt]\textbf{Môn: \sang@mon}\\ \sang@thoigian};
+  \draw[sangdam,line width=1.4pt] ([shift={(3pt,-3pt)}]a.north west) rectangle ([shift={(-3pt,3pt)}]a.south east);
+  \draw[sangvua,line width=0.5pt] ([shift={(7pt,-7pt)}]a.north west) rectangle ([shift={(-7pt,7pt)}]a.south east);
+  \foreach \c/\dx/\dy in {north west/3/-3,north east/-3/-3,south west/3/3,south east/-3/3}
+    \node[fill=sangdam,diamond,inner sep=2.6pt] at ([shift={(\dx pt,\dy pt)}]a.\c) {};
+  \end{tikzpicture}\ifdefempty{\sang@ma}{}{\par\hfill\sang@made}\sang@hoten}
+\csdef{sang@dau@diem}{\csuse{sang@dau@gon}\sangkhungdiem}
+\usetikzlibrary{shapes.geometric}
+\RequirePackage{colortbl}
+
+% Màu nhãn câu hỏi của ex_test: \sangmaucau (gọi trước \begin{document})
+\newcommand{\sangmaucau}{\AtBeginDocument{\renewcommand{\nameex}{\color{sangdam}\sffamily Câu}\renewcommand{\loigiaiEX}{\centering\color{sangvua}\sffamily Lời giải.}}}
+
+% ---------------- Các kiểu bìa ----------------
+% \sangbiakieu{kiểu}{nhãn}{Tiêu đề}{Phụ đề}{Tác giả}{Đơn vị -- năm}
+% Kiểu: mang, khung, soc, tron, luoi, cheo, vien, toigian
+\newcommand{\sangbiakieu}[6]{\ifstrequal{#1}{mang}{\sangbia{#2}{#3}{#4}{#5}{#6}}{%
+  \thispagestyle{empty}%
+  \begin{tikzpicture}[remember picture,overlay]
+  \csuse{sang@nen@#1}
+  \node[font=\large\bfseries,text=sangchubia] at ([yshift=-4cm]current page.north) {\MakeUppercase{#2}};
+  \node[font=\fontsize{34}{42}\selectfont\bfseries,align=center,text width=15cm,text=sangchubia] at ([yshift=-8cm]current page.north) {#3};
+  \node[font=\Large\itshape,align=center,text width=14cm,text=sangchubia] at ([yshift=-11.6cm]current page.north) {#4};
+  \node[font=\LARGE\bfseries,text=sangchuduoi] at ([yshift=5.4cm]current page.south) {#5};
+  \node[font=\large,text=sangchuduoi] at ([yshift=4cm]current page.south) {#6};
+  \end{tikzpicture}\mbox{}\clearpage}}
+\newcommand{\sang@chubia}[2]{\colorlet{sangchubia}{#1}\colorlet{sangchuduoi}{#2}}
+\csdef{sang@nen@khung}{\sang@chubia{sangdam}{sangdam}
+  \fill[sangnhat] (current page.south west) rectangle (current page.north east);
+  \draw[sangdam,line width=3.4pt,rounded corners=16pt] ([shift={(1cm,1cm)}]current page.south west) rectangle ([shift={(-1cm,-1cm)}]current page.north east);
+  \draw[sangvua,line width=0.9pt,rounded corners=11pt] ([shift={(1.35cm,1.35cm)}]current page.south west) rectangle ([shift={(-1.35cm,-1.35cm)}]current page.north east);
+  \draw[sangvua,line width=1.2pt] ([xshift=-3.5cm,yshift=-13cm]current page.north)--++(7,0);}
+\csdef{sang@nen@soc}{\sang@chubia{white}{sangdam}
+  \fill[sangdam] (current page.north west) rectangle ([yshift=-14cm]current page.north east);
+  \foreach \i in {0,1,2,3,4} \fill[sangvua,opacity=1-0.18*\i] ([yshift=-14cm-\i*0.55cm]current page.north west) rectangle ++(\paperwidth,-0.3);}
+\csdef{sang@nen@tron}{\sang@chubia{sangdam}{white}
+  \fill[sangnhat] (current page.south west) rectangle (current page.north east);
+  \fill[sangdam] ([yshift=-3cm]current page.south) circle (13cm);
+  \foreach \r in {2,3.2,4.4,5.6} \draw[sangvua,line width=1pt,opacity=0.55] (current page.north east) circle (\r);
+  \fill[sangvua,opacity=0.8] (current page.north east) circle (1.1);}
+\csdef{sang@nen@luoi}{\sang@chubia{sangdam}{sangdam}
+  \draw[sangvua!22,step=0.7cm] (current page.south west) grid (current page.north east);
+  \begin{scope}[shift={(current page.center)}]
+  \draw[sangdam,line width=2pt,smooth,domain=-4:4,samples=80] plot (\x,{0.09*((\x)*(\x)*(\x)-9*(\x))});
+  \end{scope}
+  \fill[white] ([yshift=-1.8cm]current page.north west) rectangle ([yshift=-13cm]current page.north east);
+  \draw[sangdam,line width=2pt] ([yshift=-1.8cm]current page.north west)--([yshift=-1.8cm]current page.north east) ([yshift=-13cm]current page.north west)--([yshift=-13cm]current page.north east);}
+\csdef{sang@nen@cheo}{\sang@chubia{white}{sangdam}
+  \fill[sangdam] (current page.north west) -- (current page.north east) -- ([yshift=-11cm]current page.north east) -- ([yshift=-18cm]current page.north west) -- cycle;
+  \fill[sangvua] ([yshift=-18cm]current page.north west) -- ([yshift=-11cm]current page.north east) -- ([yshift=-12.2cm]current page.north east) -- ([yshift=-19.2cm]current page.north west) -- cycle;}
+\csdef{sang@nen@vien}{\sang@chubia{sangdam}{sangdam}
+  \fill[sangdam] (current page.north west) rectangle ([xshift=2.4cm]current page.south west);
+  \fill[sangvua] ([xshift=2.4cm]current page.north west) rectangle ([xshift=2.9cm]current page.south west);
+  \foreach \y in {2,4,...,26} \fill[white,opacity=0.35] ([xshift=1.2cm,yshift=\y cm]current page.south west) circle (2.4pt);}
+\csdef{sang@nen@toigian}{\sang@chubia{sangdam}{sangdam}\colorlet{sangchuduoi}{black!70}
+  \fill[sangdam] ([xshift=2cm,yshift=-2cm]current page.north west) rectangle ++(3.4,-0.28);
+  \draw[sangdam,line width=0.6pt] ([xshift=2cm,yshift=2.6cm]current page.south west) -- ([xshift=-2cm,yshift=2.6cm]current page.south east);}
+
+% ---------------- Các kiểu mở chương (cần gói titlesec, lớp report/book) ----------------
+% \sangchuong{kiểu}   Kiểu: dai, solon, ruybang, khoi, vien, toigian
+\newcommand{\sangchuong}[1]{\csuse{sang@chuong@#1}\titlespacing*{\chapter}{0pt}{-18pt}{22pt}%
+  \titleformat{\section}{\Large\bfseries\color{sangdam}}{\thesection}{0.8em}{}[{\color{sangvua}\titlerule[1pt]}]}
+\csdef{sang@chuong@dai}{\titleformat{\chapter}[display]{\normalfont}{}{0pt}{%
+  \begin{tikzpicture}\fill[sangdam] (0,0) rectangle (\linewidth,2.6);
+  \node[white,anchor=west,font=\large\bfseries] at (0.5,1.9) {CHƯƠNG};
+  \node[white,anchor=east,font=\fontsize{52}{52}\selectfont\bfseries] at (\linewidth-0.5cm,1.3) {\thechapter};\end{tikzpicture}\endgraf\nobreak\vskip4pt\color{sangdam}\Huge\bfseries}}
+\csdef{sang@chuong@solon}{\titleformat{\chapter}[display]{\normalfont\raggedleft}{\color{sangvua}\fontsize{84}{84}\selectfont\bfseries\thechapter}{4pt}{\color{sangdam}\Huge\bfseries}[{\color{sangdam}\titlerule[2pt]}]}
+\csdef{sang@chuong@ruybang}{\titleformat{\chapter}[display]{\normalfont\centering}{%
+  \tikz{\fill[sangdam] (-2.6,0)--(2.6,0)--(2.2,0.45)--(2.6,0.9)--(-2.6,0.9)--(-2.2,0.45)--cycle;\node[white,font=\bfseries\large] at (0,0.45) {CHƯƠNG \thechapter};}}{10pt}{\color{sangdam}\Huge\bfseries}[\vspace{4pt}{\color{sangvua}\titlerule[1pt]}]}
+\csdef{sang@chuong@khoi}{\titleformat{\chapter}[hang]{\normalfont\huge\bfseries\color{sangdam}}{\tikz[baseline=(n.base)]\node[fill=sangdam,text=white,minimum size=1.7cm,rounded corners=4pt,font=\Huge\bfseries] (n) {\thechapter};}{14pt}{}}
+\csdef{sang@chuong@vien}{\titleformat{\chapter}[display]{\normalfont\centering}{\color{sangvua}\large\bfseries CHƯƠNG \thechapter}{6pt}{%
+  \begin{tcolorbox}[colback=sangnhat,colframe=sangdam,boxrule=1.4pt,arc=8pt,halign=center,fontupper=\huge\bfseries\color{sangdam}]}[\end{tcolorbox}]}
+\csdef{sang@chuong@toigian}{\titleformat{\chapter}[display]{\normalfont}{\color{sangvua}\bfseries\MakeUppercase{Chương \thechapter}}{2pt}{\color{sangdam}\huge\bfseries}[\vspace{6pt}{\color{sangdam}\rule{3cm}{3pt}}]}
+
+% ================= Tuỳ biến theo ý người soạn =================
+% \sangmaurieng{7C3AED}: một mã màu HTML, tự suy ra tông đậm và tông nhạt.
+\newcommand{\sangmaurieng}[1]{\definecolor{sangvua}{HTML}{#1}%
+  \colorlet{sangdam}{sangvua!72!black}\colorlet{sangnhat}{sangvua!8!white}\colorlet{sangphu}{sangvua!55!cyan}}
+
+% \sangkhungcau{kiểu}: đóng khung mỗi câu hỏi bằng \createbox của ex_test (gọi ở phần mở đầu).
+% Kiểu: vien, trai, nen, bong, gach. \sangkhungcau[vd]{trai} cho môi trường khác.
+\tcbset{sang@cau/.style={enhanced,breakable,before skip=7pt,after skip=7pt,left=6pt,right=6pt,top=3pt,bottom=3pt}}
+\csdef{sang@khung@vien}{\begin{tcolorbox}[sang@cau,colback=white,colframe=sangvua,boxrule=0.7pt,arc=4pt]}
+\csdef{sang@khung@trai}{\begin{tcolorbox}[sang@cau,colback=white,boxrule=0pt,frame hidden,borderline west={3pt}{0pt}{sangvua},sharp corners]}
+\csdef{sang@khung@nen}{\begin{tcolorbox}[sang@cau,colback=sangnhat,boxrule=0pt,frame hidden,arc=5pt]}
+\csdef{sang@khung@bong}{\begin{tcolorbox}[sang@cau,colback=white,colframe=sangvua!55,boxrule=0.5pt,arc=5pt,drop fuzzy shadow=sangdam!35]}
+\csdef{sang@khung@gach}{\begin{tcolorbox}[sang@cau,colback=white,boxrule=0pt,frame hidden,sharp corners,borderline south={0.5pt}{-2pt}{sangvua!70,dashed}]}
+\newcommand{\sangkhungcau}[2][ex]{%
+  \edef\sang@tam{\noexpand\createbox{#1}[\expandafter\noexpand\csname sang@khung@#2\endcsname]}\sang@tam}
+
+% \sangnhancau{kiểu}: kiểu chữ của nhãn "Câu n." — mau, khongchan, hoa, nghieng, den
+\csdef{sang@nhan@mau}{\color{sangdam}}
+\csdef{sang@nhan@khongchan}{\color{sangdam}\sffamily}
+\csdef{sang@nhan@hoa}{\color{sangdam}\scshape}
+\csdef{sang@nhan@nghieng}{\color{sangvua}\itshape}
+\csdef{sang@nhan@den}{\color{black}}
+\newcommand{\sangnhancau}[1]{\AtBeginDocument{%
+  \renewcommand{\nameex}{\csuse{sang@nhan@#1}Câu}%
+  \ifdefined\namebt\renewcommand{\namebt}{\csuse{sang@nhan@#1}Bài}\fi
+  \ifdefined\namevd\renewcommand{\namevd}{\csuse{sang@nhan@#1}Ví dụ}\fi}}
+
+% \sangkieuloigiai{kiểu}: tiêu đề lời giải — giua, trai, nhan, vach
+\csdef{sang@giai@giua}{\centering\color{sangvua}\sffamily Lời giải.}
+\csdef{sang@giai@trai}{\raggedright\color{sangdam}\sffamily\underline{Lời giải.}}
+\csdef{sang@giai@nhan}{\raggedright\tikz[baseline=(g.base)]\node[fill=sangdam,text=white,rounded corners=3pt,inner xsep=7pt,inner ysep=2.5pt,font=\sffamily\bfseries\small] (g) {Lời giải};}
+\csdef{sang@giai@vach}{\leavevmode\color{sangvua}\leaders\hrule height 2.6pt depth -2.1pt\hskip 0pt plus 1fill\ \sffamily Lời giải\ \leaders\hrule height 2.6pt depth -2.1pt\hskip 0pt plus 1fill\null}
+\newcommand{\sangkieuloigiai}[1]{\AtBeginDocument{\renewcommand{\loigiaiEX}{\csuse{sang@giai@#1}}}}
+
+% \sangchimdon{CHỮ CHÌM}: chữ mờ chéo giữa mọi trang.
+\newcommand{\sangchimdon}[1]{\AddToHook{shipout/background}{%
+  \put(0.5\paperwidth,-0.5\paperheight){\hbox to 0pt{\hss\tikz\node[rotate=52,text=sangvua,opacity=0.11,font=\bfseries\sffamily] {\resizebox{0.82\paperwidth}{!}{#1}};\hss}}}}
+
+% \sangvientrang{kiểu}: viền trang — don, doi, goc, dai
+\csdef{sang@vien@don}{\draw[sangvua,line width=0.9pt] (0,0) rectangle (\sang@rong,\sang@cao);}
+\csdef{sang@vien@doi}{\draw[sangdam,line width=1.3pt] (0,0) rectangle (\sang@rong,\sang@cao);
+  \draw[sangvua,line width=0.4pt] (2.2pt,2.2pt) rectangle (\sang@rong-2.2pt,\sang@cao-2.2pt);}
+\csdef{sang@vien@goc}{\foreach \x/\y/\a/\b in {0/0/1/1,\sang@rong/0/-1/1,0/\sang@cao/1/-1,\sang@rong/\sang@cao/-1/-1}
+  \draw[sangdam,line width=2.2pt] ([xshift=\a*28pt]\x,\y) -- (\x,\y) -- ([yshift=\b*28pt]\x,\y);}
+\csdef{sang@vien@dai}{\fill[sangdam] (-8pt,0) rectangle (-3pt,\sang@cao); \fill[sangvua!50] (-1.5pt,0) rectangle (0,\sang@cao);}
+\newcommand{\sangvientrang}[1]{\AddToHook{shipout/background}{%
+  \def\sang@rong{\dimexpr\paperwidth-1.1cm\relax}\def\sang@cao{\dimexpr\paperheight-1.1cm\relax}%
+  \put(0.55cm,\dimexpr-\paperheight+0.55cm\relax){\hbox to 0pt{\tikz[overlay]{\csuse{sang@vien@#1}}\hss}}}}
+% ================= Bộ trình bày nổi bật =================
+\usetikzlibrary{shapes.geometric,shadings}
+\definecolor{sangvang}{HTML}{B8860B}\definecolor{sangvangsang}{HTML}{F6D365}
+
+\newcommand{\sang@thongtinngan}{\sang@thoigian\ifdefempty{\sang@ma}{}{\quad$\bullet$\quad\textbf{Mã đề \sang@ma}}}
+% Viên thuốc chữ: \sangvien{màu nền}{màu chữ}{nội dung}
+\newcommand{\sangvien}[3]{\tikz[baseline=(v.base)]\node[fill=#1,text=#2,rounded corners=7pt,inner xsep=8pt,inner ysep=3.5pt,font=\small\bfseries] (v) {#3};}
+
+% ---- Đầu đề: song, kimcuong, the, ruybang, hoanggia, dem, vong ----
+\csdef{sang@dau@song}{%
+  \noindent\begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\linewidth,4.1);
+    \begin{scope}
+      \clip[rounded corners=12pt] (0,0) rectangle (\linewidth,4.1);
+      \shade[left color=sangdam,right color=sangvua] (0,0) rectangle (\linewidth,4.1);
+      \fill[sangphu,opacity=0.55] (0,0.55) .. controls (0.22\linewidth,1.55) and (0.42\linewidth,-0.25) .. (0.66\linewidth,0.62) .. controls (0.82\linewidth,1.2) and (0.9\linewidth,0.5) .. (\linewidth,1.0) -- (\linewidth,0) -- (0,0) -- cycle;
+      \fill[white] (0,0.22) .. controls (0.24\linewidth,0.95) and (0.46\linewidth,-0.35) .. (0.7\linewidth,0.28) .. controls (0.84\linewidth,0.66) and (0.92\linewidth,0.2) .. (\linewidth,0.46) -- (\linewidth,0) -- (0,0) -- cycle;
+      \foreach \x/\y/\r in {0.92/3.5/1.05,0.985/2.5/0.55,0.05/0.9/0.35,0.12/3.7/0.22} \fill[white,opacity=0.13] (\x\linewidth,\y) circle (\r);
+    \end{scope}
+    \node[white,font=\small] at (0.5\linewidth,3.62) {\sang@so\ \textbar\ \textbf{\sang@truong}};
+    \node[white,font=\Large\bfseries,text width=0.9\linewidth,align=center] at (0.5\linewidth,2.78) {\sang@ky};
+    \node[fill=white,text=sangdam,rounded corners=9pt,inner xsep=14pt,inner ysep=4pt,font=\large\bfseries] at (0.5\linewidth,1.9) {MÔN \sang@mon};
+    \node[white,font=\footnotesize] at (0.5\linewidth,1.27) {\sang@thongtinngan};
+  \end{tikzpicture}\sang@hoten}
+\csdef{sang@dau@kimcuong}{%
+  \noindent\begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\linewidth,3.7);
+    \begin{scope}
+      \clip[rounded corners=6pt] (0,0) rectangle (\linewidth,3.7);
+      \fill[sangnhat] (0,0) rectangle (\linewidth,3.7);
+      \fill[sangdam] (0,0) -- (0.44\linewidth,0) -- (0.34\linewidth,3.7) -- (0,3.7) -- cycle;
+      \fill[sangvua] (0,0) -- (0.2\linewidth,0) -- (0,2.6) -- cycle;
+      \fill[sangphu,opacity=0.85] (0.2\linewidth,0) -- (0.44\linewidth,0) -- (0.29\linewidth,1.2) -- cycle;
+      \fill[white,opacity=0.12] (0,3.7) -- (0.34\linewidth,3.7) -- (0.12\linewidth,1.6) -- cycle;
+      \fill[sangphu] (0.455\linewidth,0) -- (0.475\linewidth,0) -- (0.375\linewidth,3.7) -- (0.355\linewidth,3.7) -- cycle;
+    \end{scope}
+    \node[white,font=\small,text width=0.31\linewidth,align=center] at (0.17\linewidth,2.35) {\sang@so\\[3pt]\bfseries\sang@truong};
+    \node[fill=white,text=sangdam,rounded corners=4pt,font=\small\bfseries,inner sep=4pt] at (0.15\linewidth,0.75) {\ifdefempty{\sang@ma}{\sang@tg}{MÃ ĐỀ \sang@ma}};
+    \node[sangdam,font=\large\bfseries,text width=0.5\linewidth,align=center] at (0.725\linewidth,2.65) {\sang@ky};
+    \node[sangvua,font=\LARGE\bfseries] at (0.72\linewidth,1.6) {MÔN: \sang@mon};
+    \node[font=\footnotesize,text width=0.52\linewidth,align=center] at (0.72\linewidth,0.65) {\sang@thoigian};
+  \end{tikzpicture}\sang@hoten}
+\csdef{sang@dau@the}{%
+  \noindent\begin{tcbraster}[raster columns=10,raster equal height,raster column skip=6pt]
+    \begin{tcolorbox}[raster multicolumn=3,enhanced,boxrule=0pt,frame hidden,colback=sangnhat,arc=9pt,halign=center,valign=center,borderline north={4pt}{0pt}{sangvua}]
+      \small\sang@so\par\smallskip\bfseries\color{sangdam}\sang@truong
+    \end{tcolorbox}
+    \begin{tcolorbox}[raster multicolumn=5,enhanced,boxrule=0pt,frame hidden,arc=9pt,halign=center,valign=center,interior style={top color=sangvua,bottom color=sangdam},colupper=white,drop fuzzy shadow=sangdam!50]
+      \bfseries\sang@ky\par\smallskip\Large\bfseries MÔN \sang@mon\par\smallskip\normalfont\footnotesize\itshape Thời gian: \sang@tg
+    \end{tcolorbox}
+    \begin{tcolorbox}[raster multicolumn=2,enhanced,boxrule=0pt,frame hidden,arc=9pt,halign=center,valign=center,colback=sangphu!18,borderline north={4pt}{0pt}{sangphu}]
+      \footnotesize\color{sangdam}MÃ ĐỀ\par\smallskip\Huge\bfseries\ifdefempty{\sang@ma}{--}{\sang@ma}
+    \end{tcolorbox}
+  \end{tcbraster}\sang@hoten}
+\csdef{sang@dau@ruybang}{%
+  \begin{center}
+  \small\sang@so\\ \textbf{\color{sangdam}\sang@truong}\par\smallskip
+  \begin{tikzpicture}
+    \node[font=\large\bfseries,text=white,inner xsep=16pt,inner ysep=8pt,text width=0.66\linewidth,align=center] (t) {\sang@ky};
+    \foreach \s/\side in {-1/west,1/east} {
+      \fill[sangphu!85!sangdam] ([yshift=-5pt]t.south \side) -- ++(\s*34pt,0) -- ++(-\s*11pt,12pt) -- ++(\s*11pt,12pt) -- ([yshift=19pt]t.south \side) -- cycle;
+      \fill[sangdam!70!black] (t.south \side) -- ++(\s*9pt,0) -- ([yshift=-5pt]t.south \side) -- cycle;}
+    \fill[sangdam] (t.south west) rectangle (t.north east);
+    \draw[white,dashed,line width=0.5pt] ([shift={(3pt,3pt)}]t.south west) rectangle ([shift={(-3pt,-3pt)}]t.north east);
+    \node[font=\large\bfseries,text=white,inner xsep=16pt,inner ysep=8pt,text width=0.66\linewidth,align=center] at (t) {\sang@ky};
+  \end{tikzpicture}\par\smallskip
+  \sangvien{sangvua}{white}{MÔN \sang@mon}\ \sangvien{sangnhat}{sangdam}{\sang@tg}\ifdefempty{\sang@ma}{}{\ \sangvien{sangphu}{white}{Mã đề \sang@ma}}
+  \end{center}\sang@hoten}
+\csdef{sang@dau@hoanggia}{%
+  \noindent\begin{tikzpicture}
+    \node[text width=\linewidth-46pt,inner xsep=21pt,inner ysep=14pt,align=center] (a) {\small\color{white}\sang@so\\ \textbf{\color{sangvangsang}\sang@truong}\\[5pt]{\LARGE\bfseries\color{white}\sang@ky}\\[4pt]{\large\bfseries\color{sangvangsang}MÔN: \sang@mon}\\[2pt]{\footnotesize\color{white}\sang@thongtinngan}};
+    \begin{pgfonlayer}{sangnen}
+      \shade[top color=sangdam,bottom color=sangdam!65!black] (a.south west) rectangle (a.north east);
+      \draw[sangvang,line width=2pt] ([shift={(4pt,4pt)}]a.south west) rectangle ([shift={(-4pt,-4pt)}]a.north east);
+      \draw[sangvangsang,line width=0.5pt] ([shift={(8pt,8pt)}]a.south west) rectangle ([shift={(-8pt,-8pt)}]a.north east);
+      \foreach \c/\sx/\sy in {south west/1/1,south east/-1/1,north west/1/-1,north east/-1/-1} {
+        \begin{scope}[shift={(a.\c)},xscale=\sx,yscale=\sy]
+          \fill[sangvangsang] (4pt,4pt) -- (26pt,4pt) .. controls (14pt,9pt) and (9pt,14pt) .. (4pt,26pt) -- cycle;
+          \fill[sangvang] (13pt,13pt) circle (2.2pt);
+        \end{scope}}
+    \end{pgfonlayer}
+  \end{tikzpicture}\sang@hoten}
+\pgfdeclarelayer{sangnen}\pgfsetlayers{sangnen,main}
+\csdef{sang@dau@dem}{%
+  \noindent\begin{tcolorbox}[enhanced,boxrule=0pt,frame hidden,arc=10pt,colback=black!88!sangdam,colupper=white,left=14pt,right=14pt,top=9pt,bottom=9pt,
+    overlay={\begin{scope}\clip[rounded corners=10pt] (frame.south west) rectangle (frame.north east);
+      \shade[left color=sangphu,right color=sangvua] (frame.south west) rectangle ([yshift=5pt]frame.south east);
+      \foreach \r in {0.7,1.25,1.8,2.35} \draw[sangphu,line width=0.8pt,opacity=0.35] (frame.north east) circle (\r);\end{scope}}]
+    {\footnotesize\color{white!75}\sang@so\ $\bullet$ \textbf{\sang@truong}}\par\smallskip
+    {\LARGE\bfseries\color{white}\sang@ky}\par\smallskip
+    \sangvien{sangphu}{black}{MÔN \sang@mon}\ \sangvien{white!14!black}{white}{\sang@tg}\ifdefempty{\sang@ma}{}{\ \sangvien{sangvua}{white}{Mã đề \sang@ma}}
+  \end{tcolorbox}\sang@hoten}
+\csdef{sang@dau@vong}{%
+  \noindent\begin{minipage}[c]{0.2\linewidth}\centering
+    \begin{tikzpicture}
+      \fill[sangphu!35] (0,0) circle (1.5);
+      \draw[sangvua,line width=3.2pt] (100:1.5) arc[start angle=100,end angle=395,radius=1.5];
+      \shade[ball color=sangdam] (0,0) circle (1.12);
+      \node[white,font=\bfseries,align=center] at (0,0) {\footnotesize\sang@tat\\[-1pt]\ifdefempty{\sang@ma}{\small ĐỀ}{\Large\sang@ma}};
+    \end{tikzpicture}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.77\linewidth}
+    {\small\sang@so\ --- \textbf{\sang@truong}}\par\smallskip
+    {\LARGE\bfseries\color{sangdam}\sang@ky}\par\smallskip
+    \noindent\tikz{\shade[left color=sangvua,right color=sangphu,rounded corners=2pt] (0,0) rectangle (\linewidth,0.14);}\par\smallskip
+    {\large\bfseries\color{sangvua}MÔN: \sang@mon}\hfill{\small\sang@thoigian}
+  \end{minipage}\par\smallskip\sang@hoten}
+
+% ---- Khung câu có nhãn "Câu n" gắn trên khung: huyhieu, the, so, vien2 ----
+\tcbset{sang@caud/.style={enhanced,breakable,before skip=11pt,after skip=8pt,left=7pt,right=7pt,top=7pt,bottom=4pt,fonttitle=\bfseries\sffamily\small}}
+\csdef{sang@khung@huyhieu}{\begin{tcolorbox}[sang@caud,colback=white,colframe=sangvua!70,boxrule=0.8pt,arc=6pt,coltitle=white,
+  attach boxed title to top left={xshift=9pt,yshift*=-\tcboxedtitleheight/2},
+  boxed title style={arc=7pt,boxrule=0pt,left=5pt,right=5pt,interior style={left color=sangdam,right color=sangvua}}]}
+\csdef{sang@khung@thenoi}{\begin{tcolorbox}[sang@caud,colback=white,colframe=sangnhat!70!sangvua,boxrule=0.6pt,arc=7pt,coltitle=white,toptitle=2.5pt,bottomtitle=2.5pt,
+  title style={left color=sangdam,right color=sangvua},drop fuzzy shadow=sangdam!30]}
+\csdef{sang@khung@tab}{\begin{tcolorbox}[sang@caud,colback=sangnhat!60!white,colframe=sangvua,boxrule=0pt,toprule=2pt,arc=0pt,outer arc=0pt,coltitle=white,top=6pt,
+  attach boxed title to top left={yshift=-0.5pt},boxed title style={sharp corners=downhill,arc=7pt,boxrule=0pt,colback=sangvua,left=7pt,right=9pt}]}
+\csdef{sang@khung@neon}{\begin{tcolorbox}[sang@caud,colback=white,boxrule=0pt,frame hidden,sharp corners,coltitle=black,
+  borderline west={4pt}{0pt}{sangphu},borderline south={0.5pt}{0pt}{sangphu!60},
+  attach boxed title to top left={xshift=4pt,yshift*=-\tcboxedtitleheight/2},boxed title style={sharp corners,boxrule=0pt,colback=sangphu!35,left=5pt,right=5pt}]}
+% \sangkhungnoi{kiểu}: huyhieu, thenoi, tab, neon  (\sangkhungnoi[bt]{tab}{Bài} cho môi trường khác)
+\NewDocumentCommand{\sangkhungnoi}{O{ex} m O{Câu}}{%
+  \edef\sang@tam{\noexpand\createbox[#3]{#1}[\expandafter\noexpand\csname sang@khung@#2\endcsname]}\sang@tam}
+
+% ---- Tiêu đề phần: \sangkieuphan{kiểu}  vien, dai, the ----
+\csdef{sang@phan@vien}#1#2#3{\par\medskip\noindent\sangvien{sangdam}{white}{PHẦN #1}\ \textbf{\color{sangdam}#2} #3\par\nobreak\vskip2pt
+  \noindent\tikz{\shade[left color=sangvua,right color=white] (0,0) rectangle (\linewidth,0.07);}\par\smallskip}
+\csdef{sang@phan@dai}#1#2#3{\par\medskip\noindent\begin{tcolorbox}[enhanced,boxrule=0pt,frame hidden,arc=5pt,interior style={left color=sangdam,right color=sangvua},colupper=white,left=9pt,top=4pt,bottom=4pt]
+  \textbf{PHẦN #1. #2} #3\end{tcolorbox}}
+\csdef{sang@phan@the}#1#2#3{\par\medskip\noindent\begin{tcolorbox}[enhanced,boxrule=0pt,frame hidden,arc=3pt,colback=sangnhat,borderline west={5pt}{0pt}{sangphu},left=11pt,top=4pt,bottom=4pt]
+  \textbf{\color{sangdam}PHẦN #1. #2} #3\end{tcolorbox}}
+\newcommand{\sangkieuphan}[1]{\renewcommand{\sangphan}{\csuse{sang@phan@#1}}}
+
+% ---- Chân trang nổi: \sangchannoi{mã đề} ----
+\newcommand{\sangchannoi}[1]{%
+  \pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}\renewcommand{\footrulewidth}{0pt}%
+  \fancyfoot[C]{\begin{tikzpicture}\shade[left color=white,right color=sangvua] (0,-0.03) rectangle (0.43\linewidth,0.03);
+    \shade[left color=sangvua,right color=white] (0.57\linewidth,-0.03) rectangle (\linewidth,0.03);
+    \node[fill=sangdam,text=white,rounded corners=8pt,font=\small\bfseries,inner xsep=9pt] at (0.5\linewidth,0) {\thepage/\pageref*{LastPage}};
+    \ifstrempty{#1}{}{\node[anchor=north east,text=sangdam,font=\footnotesize\bfseries] at (\linewidth,-0.1) {Mã đề #1};}\end{tikzpicture}}}
+
+% ---- Viền trang trang trí: song, luc, cham ----
+\csdef{sang@vien@song}{\begin{scope}[shift={(-0.55cm,-0.55cm)}]
+  \fill[sangvua,opacity=0.9] (0,\paperheight) -- (0,\paperheight-1.5cm) .. controls (2cm,\paperheight-0.2cm) and (4cm,\paperheight-1.1cm) .. (7cm,\paperheight) -- cycle;
+  \fill[sangphu,opacity=0.55] (0,\paperheight) -- (0,\paperheight-2.2cm) .. controls (1.4cm,\paperheight-0.5cm) and (3cm,\paperheight-0.9cm) .. (4.4cm,\paperheight) -- cycle;
+  \fill[sangvua,opacity=0.9] (\paperwidth,0) -- (\paperwidth,1.5cm) .. controls (\paperwidth-2cm,0.2cm) and (\paperwidth-4cm,1.1cm) .. (\paperwidth-7cm,0) -- cycle;
+  \fill[sangphu,opacity=0.55] (\paperwidth,0) -- (\paperwidth,2.2cm) .. controls (\paperwidth-1.4cm,0.5cm) and (\paperwidth-3cm,0.9cm) .. (\paperwidth-4.4cm,0) -- cycle;\end{scope}}
+\csdef{sang@vien@luc}{\begin{scope}[shift={(-0.55cm,-0.55cm)}]
+  \foreach \x/\y/\o in {0.35/0.5/0.9,0.9/0.5/0.45,0.62/0.98/0.6,0.35/1.46/0.25,1.45/0.5/0.2}
+    {\node[regular polygon,regular polygon sides=6,minimum size=0.6cm,fill=sangvua,opacity=\o] at (\x cm,\paperheight-\y cm) {};
+     \node[regular polygon,regular polygon sides=6,minimum size=0.6cm,fill=sangphu,opacity=\o] at (\paperwidth-\x cm,\y cm) {};}\end{scope}}
+
+% ---- Tiêu đề chuyên đề kiểu nổi: \sangtieudenoi{nhãn}{Tiêu đề} ----
+\newcommand{\sangtieudenoi}[2]{%
+  \par\noindent\begin{tcolorbox}[enhanced,boxrule=0pt,frame hidden,arc=14pt,interior style={left color=sangdam,right color=sangvua},colupper=white,halign=center,top=12pt,bottom=12pt,drop fuzzy shadow=sangdam!45,
+    overlay={\begin{scope}\clip[rounded corners=14pt] (frame.south west) rectangle (frame.north east);
+      \fill[sangphu,opacity=0.75] ([xshift=-3.2cm]frame.south east) -- (frame.south east) -- ([yshift=1.7cm]frame.south east) -- cycle;
+      \foreach \x/\y/\r in {0.8/0.2/0.75,1.7/-0.1/0.35} \fill[white,opacity=0.12] ([xshift=\x cm,yshift=-\y cm]frame.north west) circle (\r);\end{scope}}]
+    {\small\bfseries\MakeUppercase{#1}}\par\medskip{\LARGE\bfseries #2}
+  \end{tcolorbox}\medskip}
+
+% ---- Hộp sư phạm nổi ----
+\tcbset{sang@hopnoi/.style={enhanced,breakable,colback=white,boxrule=0.7pt,arc=7pt,before skip=11pt,after skip=9pt,top=9pt,fonttitle=\bfseries,coltitle=white,
+  attach boxed title to top left={xshift=10pt,yshift*=-\tcboxedtitleheight/2},drop fuzzy shadow=black!25}}
+\newtcolorbox{sanglythuyet}[1][Kiến thức trọng tâm]{sang@hopnoi,colframe=sangvua,boxed title style={arc=7pt,boxrule=0pt,interior style={left color=sangdam,right color=sangvua}},title={#1}}
+\newcounter{sangdangso}
+\newtcolorbox{sangdang}[1][]{sang@hopnoi,colframe=sangphu,colback=sangphu!6,before title={\stepcounter{sangdangso}},boxed title style={arc=7pt,boxrule=0pt,interior style={left color=sangvua,right color=sangphu}},title={Dạng \thesangdangso\ifstrempty{#1}{}{: #1}}}
+\newtcolorbox{sangluuy}[1][Lưu ý]{sang@hopnoi,colframe=orange!85!black,colback=orange!5,boxed title style={arc=7pt,boxrule=0pt,colback=orange!85!black},title={#1}}
+
+% ---- Bìa nổi: kimcuong, songlon, luc, neon, hoanghon ----
+\csdef{sang@nen@kimcuong}{\sang@chubia{white}{sangdam}
+  \fill[sangdam] (current page.north west) rectangle ([yshift=-17cm]current page.north east);
+  \begin{scope}[shift={(current page.north west)}]
+    \fill[sangvua] (0,-17) -- (7,-12.5) -- (11,-17) -- cycle; \fill[sangphu] (7,-12.5) -- (11,-17) -- (14.5,-13.8) -- cycle;
+    \fill[sangvua!70!sangdam] (11,-17) -- (14.5,-13.8) -- (21,-17) -- cycle; \fill[sangphu!60!sangvua] (14.5,-13.8) -- (21,-9.5) -- (21,-17) -- cycle;
+    \fill[white,opacity=0.07] (0,0) -- (9,0) -- (0,-9) -- cycle; \fill[white,opacity=0.10] (21,0) -- (12,0) -- (21,-6.5) -- cycle;
+    \fill[sangphu] (0,-17.25) -- (7,-12.75) -- (11,-17.25) -- (14.5,-14.05) -- (21,-17.25) -- (21,-17) -- (14.5,-13.8) -- (11,-17) -- (7,-12.5) -- (0,-17) -- cycle;
+  \end{scope}}
+\csdef{sang@nen@songlon}{\sang@chubia{white}{sangdam}
+  \shade[top color=sangdam,bottom color=sangvua] ([yshift=-17.5cm]current page.north west) rectangle (current page.north east);
+  \begin{scope}[shift={([yshift=-17.5cm]current page.north west)}]
+    \fill[sangphu,opacity=0.5] (0,3.4) .. controls (5,6.2) and (10,0.6) .. (15,2.6) .. controls (18,3.8) and (20,2.2) .. (22,3) -- (22,0) -- (0,0) -- cycle;
+    \fill[white,opacity=0.35] (0,1.9) .. controls (6,4.6) and (11,-0.8) .. (16,1.5) .. controls (18.6,2.7) and (20.5,1.2) .. (22,1.9) -- (22,0) -- (0,0) -- cycle;
+    \fill[white] (0,0.7) .. controls (6,3) and (12,-1.6) .. (17,0.6) .. controls (19.4,1.6) and (21,0.4) .. (22,0.9) -- (22,-0.1) -- (0,-0.1) -- cycle;
+  \end{scope}
+  \foreach \x/\y/\r in {2/3/1.3,18.5/5.5/2.2,17/2.2/0.7,3.4/11/0.45} \fill[white,opacity=0.10] ([xshift=\x cm,yshift=-\y cm]current page.north west) circle (\r);}
+\csdef{sang@nen@luc}{\sang@chubia{sangdam}{white}
+  \fill[sangnhat] (current page.south west) rectangle (current page.north east);
+  \fill[sangdam] (current page.south west) rectangle ([yshift=7.6cm]current page.south east);
+  \fill[sangphu] ([yshift=7.6cm]current page.south west) rectangle ([yshift=7.9cm]current page.south east);
+  \foreach \x/\y/\c/\o in {2/2/sangvua/0.95,4.1/2/sangphu/0.8,3.05/3.8/sangdam/0.9,19/2.4/sangvua/0.5,17/1.2/sangphu/0.35,18/4.1/sangvua/0.2,16.9/22/sangvua/0.25,18.9/20.8/sangphu/0.5,19/23.4/sangdam/0.16}
+    \node[regular polygon,regular polygon sides=6,minimum size=2.35cm,fill=\c,opacity=\o] at ([xshift=\x cm,yshift=\y cm]current page.south west) {};}
+\csdef{sang@nen@neon}{\sang@chubia{white}{white}
+  \fill[black!90!sangdam] (current page.south west) rectangle (current page.north east);
+  \foreach \r/\o in {3/0.55,4.6/0.4,6.2/0.28,7.8/0.18,9.4/0.1} {\draw[sangphu,line width=1.6pt,opacity=\o] ([xshift=1cm,yshift=1cm]current page.south west) circle (\r);\draw[sangvua,line width=1.6pt,opacity=\o] ([xshift=-1cm,yshift=-1cm]current page.north east) circle (\r);}
+  \shade[left color=sangphu,right color=sangvua] ([xshift=5cm,yshift=-13cm]current page.north west) rectangle ([xshift=-5cm,yshift=-13.18cm]current page.north east);
+  \node[sangphu,opacity=0.5,font=\Large] at ([xshift=4cm,yshift=-18cm]current page.north west) {$\displaystyle\int_a^b f(x)\,\mathrm{d}x$};
+  \node[sangvua!60!white,opacity=0.5,font=\Large] at ([xshift=-4.4cm,yshift=-16.4cm]current page.north east) {$\mathrm{e}^{i\pi}+1=0$};
+  \node[sangphu,opacity=0.4,font=\large] at ([xshift=-5cm,yshift=-20.4cm]current page.north east) {$S=4\pi R^2$};}
+\csdef{sang@nen@hoanghon}{\sang@chubia{white}{white}
+  \shade[top color=sangdam,bottom color=sangphu] (current page.south west) rectangle (current page.north east);
+  \fill[sangvangsang,opacity=0.85] ([yshift=-16.4cm]current page.north) circle (2.7);
+  \begin{scope}[shift={(current page.south west)}]
+    \fill[sangvua,opacity=0.75] (0,9.6) -- (4.6,13.4) -- (8.4,10) -- (12.6,14) -- (17,9.8) -- (21,12.2) -- (22,0) -- (0,0) -- cycle;
+    \fill[sangdam!80!black] (0,7.2) -- (6,10.6) -- (10.5,7.4) -- (15.2,10.4) -- (22,6.8) -- (22,0) -- (0,0) -- cycle;
+  \end{scope}}
+
+% ---- Mở chương nổi: song, the ----
+\csdef{sang@chuong@song}{\titleformat{\chapter}[display]{\normalfont}{}{0pt}{%
+  \begin{tikzpicture}\begin{scope}\clip[rounded corners=10pt] (0,0) rectangle (\linewidth,3);
+  \shade[left color=sangdam,right color=sangvua] (0,0) rectangle (\linewidth,3);
+  \fill[sangphu,opacity=0.6] (0,0.5) .. controls (0.3\linewidth,1.6) and (0.55\linewidth,-0.4) .. (\linewidth,1.1) -- (\linewidth,0) -- (0,0) -- cycle;\end{scope}
+  \node[white,anchor=west,font=\large\bfseries] at (0.6,2.2) {CHƯƠNG};
+  \node[white,anchor=east,font=\fontsize{60}{60}\selectfont\bfseries] at (\linewidth-0.6cm,1.6) {\thechapter};\end{tikzpicture}\endgraf\nobreak\vskip6pt\color{sangdam}\Huge\bfseries}}
+\csdef{sang@chuong@the}{\titleformat{\chapter}[display]{\normalfont\centering}{%
+  \begin{tikzpicture}\node[regular polygon,regular polygon sides=6,minimum size=2.5cm,fill=sangphu] at (0.12,-0.12) {};
+  \node[regular polygon,regular polygon sides=6,minimum size=2.5cm,fill=sangdam,text=white,font=\Huge\bfseries] {\thechapter};\end{tikzpicture}}{6pt}{\color{sangdam}\Huge\bfseries}[\vspace{7pt}\tikz{\shade[left color=sangphu,right color=sangvua,rounded corners=2pt] (0,0) rectangle (4.5,0.16);}]}
+\endinput

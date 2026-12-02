@@ -1,216 +1,1256 @@
-/* Styles for TeX to PDF Exam & TikZ Converter */
+/* S.TeX — giao diện soạn thảo LaTeX kiểu TeXpage (đồng bộ d:/stex/app.css) */
 
-.tex-page-container {
-  max-width: 1400px;
+.stex-app {
+  --topbar-h: 52px;
+  --sidebar-w: 224px;
+  --split: 0.5;
+  --code-size: 13.5px;
+  --code-lh: 23px;
+
+  --bg: #0b0d11;
+  --panel: #11141a;
+  --panel-2: #171b23;
+  --editor: #0e1117;
+  --border: #232a36;
+  --border-soft: #1a202a;
+  --text: #dce3ee;
+  --text-dim: #98a3b6;
+  --text-faint: #687387;
+  --accent: #2fd07f;
+  --accent-strong: #22b86c;
+  --accent-soft: rgba(47, 208, 127, 0.12);
+  --danger: #ff6b6b;
+  --danger-soft: rgba(255, 107, 107, 0.12);
+  --warn: #f0b45a;
+  --warn-soft: rgba(240, 180, 90, 0.12);
+  --pdf-bg: #15181f;
+  --pdf-page: #ffffff;
+  --shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  --scroll-thumb: #333c4d;
+
+  --tok-cmd: #7dd3fc;
+  --tok-com: #69768c;
+  --tok-math: #f6c87a;
+  --tok-esc: #c792ea;
+
+  --sans: "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Mono", "JetBrains Mono", "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace;
+
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.tex-type-selector {
+.stex-app[data-theme="light"] {
+  --bg: #eef1f6;
+  --panel: #ffffff;
+  --panel-2: #f5f7fb;
+  --editor: #ffffff;
+  --border: #dbe2ec;
+  --border-soft: #e8edf4;
+  --text: #17202f;
+  --text-dim: #5a6880;
+  --text-faint: #8b97aa;
+  --accent: #0f9f6e;
+  --accent-strong: #0b8a5f;
+  --accent-soft: rgba(15, 159, 110, 0.1);
+  --danger: #d64545;
+  --danger-soft: rgba(214, 69, 69, 0.09);
+  --warn: #b7791f;
+  --warn-soft: rgba(183, 121, 31, 0.1);
+  --pdf-bg: #e4e8f0;
+  --pdf-page: #ffffff;
+  --shadow: 0 12px 30px rgba(30, 44, 70, 0.18);
+  --scroll-thumb: #c3ccdb;
+
+  --tok-cmd: #0369a1;
+  --tok-com: #93a0b4;
+  --tok-math: #b45309;
+  --tok-esc: #7c3aed;
+}
+
+.stex-app *,
+.stex-app *::before,
+.stex-app *::after {
+  box-sizing: border-box;
+}
+
+.stex-app [hidden] {
+  display: none !important;
+}
+
+.stex-app button,
+.stex-app input,
+.stex-app select {
+  font: inherit;
+  color: inherit;
+}
+
+.stex-app button {
+  cursor: pointer;
+}
+
+.stex-app svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stex-app ::selection {
+  background: rgba(47, 208, 127, 0.28);
+}
+
+.stex-app *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.stex-app *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stex-app *::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+
+.stex-app *::-webkit-scrollbar-thumb:hover {
+  background: var(--text-faint);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* ───────────────────────── Topbar ───────────────────────── */
+
+.stex-topbar {
+  height: var(--topbar-h);
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  padding: 0.6rem 0.9rem;
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border-glass, rgba(226, 232, 240, 0.8));
-  border-radius: 12px;
+  gap: 16px;
+  padding: 0 14px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  z-index: 5;
 }
 
-.tex-type-label {
-  font-size: 0.85rem;
+.stex-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-decoration: none;
+  color: var(--text);
+  flex: none;
+}
+
+.stex-brand-mark {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #3ee08d, #0ea5a4);
+  color: #04241a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  box-shadow: 0 2px 10px rgba(47, 208, 127, 0.28);
+}
+
+.stex-brand-mark sub {
+  font-size: 0.62em;
+  vertical-align: -0.22em;
+  margin-left: 0.5px;
+}
+
+.stex-brand-word {
+  font-size: 15px;
   font-weight: 700;
-  color: var(--text-secondary, #475569);
-  margin-right: 0.25rem;
+  letter-spacing: 0.2px;
 }
 
-.tex-type-btn {
+.stex-brand-dot {
+  color: var(--accent);
+}
+
+.stex-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 440px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+  height: 26px;
+}
+
+.stex-doc-name {
+  min-width: 0;
+  width: 100%;
+  max-width: 280px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 7px;
+  margin-left: -7px;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  text-overflow: ellipsis;
+}
+
+.stex-doc-name:hover {
+  border-color: var(--border);
+}
+
+.stex-doc-name:focus {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+
+.stex-saved {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.stex-top-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.stex-engine {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-right: 3px;
+}
+
+.stex-engine > svg {
+  position: absolute;
+  left: 8px;
+  width: 14px;
+  height: 14px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.stex-engine select {
+  appearance: none;
+  height: 32px;
+  padding: 0 26px 0 27px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238b95a7' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.stex-engine select:hover {
+  border-color: var(--text-faint);
+}
+
+.stex-engine select:focus {
+  border-color: var(--accent);
+}
+
+.stex-engine select option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.stex-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 8px;
-  border: 1px solid var(--border-glass, #cbd5e1);
-  background: #fff;
-  color: #334155;
-  font-size: 0.85rem;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12.5px;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  outline: none;
+  transition: background 0.12s, border-color 0.12s, transform 0.06s;
 }
 
-.tex-type-btn:hover {
-  border-color: #7c3aed;
-  color: #7c3aed;
-  background: #fbf9ff;
+.stex-btn:hover {
+  border-color: var(--text-faint);
 }
 
-.tex-type-btn.is-active {
-  background: linear-gradient(135deg, #7c3aed, #6366f1);
-  color: #fff;
+.stex-btn:active {
+  transform: translateY(1px);
+}
+
+.stex-btn.primary {
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  background: linear-gradient(180deg, #36dc8b, #1fbf73);
+  color: #04241a;
+  box-shadow: 0 3px 12px rgba(31, 191, 115, 0.28);
+}
+
+.stex-btn.primary:hover {
+  background: linear-gradient(180deg, #45e79a, #25cc7c);
+}
+
+.stex-btn.primary:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.stex-btn.primary svg.stex-play {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.stex-btn.primary kbd {
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(4, 36, 26, 0.14);
+  border: 1px solid rgba(4, 36, 26, 0.16);
+  color: #04241a;
+  margin-left: 2px;
+}
+
+.stex-spinner {
+  display: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(4, 36, 26, 0.25);
+  border-top-color: #04241a;
+  border-radius: 50%;
+  animation: stex-spin 0.7s linear infinite;
+}
+
+.stex-btn.busy .stex-spinner {
+  display: block;
+}
+
+.stex-btn.busy .stex-play {
+  display: none;
+}
+
+@keyframes stex-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.stex-icon-btn {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.stex-icon-btn:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.stex-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stex-icon-btn:disabled:hover {
+  background: transparent;
   border-color: transparent;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+}
+
+.stex-icon-btn.small {
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
+}
+
+.stex-icon-btn.small svg {
+  width: 15px;
+  height: 15px;
+}
+
+.stex-app[data-theme="dark"] .stex-icon-sun,
+.stex-app[data-theme="light"] .stex-icon-moon {
+  display: none;
+}
+
+.stex-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.stex-ghost-btn:hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.stex-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 10px;
   font-weight: 700;
 }
 
-/* Exam Options Panel */
-.exam-config-panel {
-  margin-bottom: 1.25rem;
-  padding: 1rem 1.2rem;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(124, 58, 237, 0.2);
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.06);
+/* ───────────────────────── Bố cục 3 cột ───────────────────────── */
+
+.stex-work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 
-.exam-config-header {
+.stex-sidebar {
+  flex: 0 0 var(--sidebar-w);
+  width: var(--sidebar-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.stex-side-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 0.75rem;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  padding: 16px 15px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  user-select: none;
 }
 
-.exam-config-title {
+.stex-filelist {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+}
+
+.stex-file {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.92rem;
-  font-weight: 800;
-  color: #1e1b4b;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  cursor: default;
+  user-select: none;
 }
 
-.exam-mode-chips {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
+.stex-file.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.exam-mode-chip {
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  border-radius: 20px;
-  border: 1px solid #cbd5e1;
-  background: #fff;
-  color: #475569;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.exam-mode-chip:hover {
-  border-color: #7c3aed;
-  color: #7c3aed;
-}
-
-.exam-mode-chip.is-active {
-  background: #7c3aed;
-  color: #fff;
-  border-color: #7c3aed;
-  font-weight: 700;
-}
-
-.exam-fields-grid {
+.stex-file-badge {
+  flex: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0.75rem;
-  margin-top: 0.6rem;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(47, 208, 127, 0.3);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 800;
 }
 
-.exam-field-group {
+.stex-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stex-file-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: auto;
+  flex: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.stex-file-dot.on {
+  opacity: 1;
+}
+
+.stex-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 0 14px;
+}
+
+.stex-stats > div {
+  padding: 7px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+
+.stex-stats dt {
+  font-size: 9.5px;
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.stex-stats dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.stex-shortcuts {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 7px;
 }
 
-.exam-field-group label {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+.stex-shortcuts li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--text-dim);
 }
 
-.exam-field-input {
-  padding: 0.45rem 0.7rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 0.82rem;
-  color: #1e293b;
-  background: #fff;
+.stex-shortcuts li span {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.stex-app kbd {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text-dim);
+}
+
+.stex-side-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.stex-side-foot span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stex-conn-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.stex-conn-dot.ok {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.stex-conn-dot.bad {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+/* ───────────────────────── Editor ───────────────────────── */
+
+.stex-editor-pane {
+  flex: 0 0 calc((100% - var(--sidebar-w) - 6px) * var(--split));
+  min-width: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--editor);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stex-tabs {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.stex-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0 12px;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  border-top: 2px solid transparent;
+}
+
+.stex-tab.active {
+  background: var(--editor);
+  color: var(--text);
+  border-top-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--editor);
+}
+
+.stex-tab-spacer {
+  flex: 1;
+}
+
+.stex-editor-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+.stex-gutter {
+  flex: 0 0 52px;
+  width: 52px;
+  overflow: hidden;
+  background: var(--editor);
+  border-right: 1px solid var(--border-soft);
+  user-select: none;
+}
+
+.stex-gutter-inner {
+  padding: 14px 10px 14px 0;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: var(--code-size);
+  line-height: var(--code-lh);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  will-change: transform;
+}
+
+.stex-code-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.stex-highlight,
+.stex-code {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 14px 18px;
+  border: 0;
+  font-family: var(--mono);
+  font-size: var(--code-size);
+  line-height: var(--code-lh);
+  tab-size: 2;
+  white-space: pre;
+  word-wrap: normal;
+  overflow-wrap: normal;
+}
+
+.stex-highlight {
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  background: transparent;
+}
+
+.stex-highlight code {
+  font: inherit;
+}
+
+.stex-code {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+  resize: none;
   outline: none;
-  transition: border-color 0.2s;
+  overflow: auto;
+  z-index: 1;
 }
 
-.exam-field-input:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+.stex-code::selection {
+  background: rgba(47, 208, 127, 0.26);
+  color: transparent;
 }
 
-.exam-badge-a4 {
-  display: inline-flex;
+.stex-tok-cmd {
+  color: var(--tok-cmd);
+}
+
+.stex-tok-com {
+  color: var(--tok-com);
+  font-style: italic;
+}
+
+.stex-tok-math {
+  color: var(--tok-math);
+}
+
+.stex-tok-esc {
+  color: var(--tok-esc);
+}
+
+/* ───────────────────────── Log / lỗi ───────────────────────── */
+
+.stex-log-panel {
+  flex: none;
+  height: 232px;
+  min-height: 130px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+.stex-log-head {
+  height: 34px;
+  flex: none;
+  display: flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.55rem;
-  background: rgba(16, 185, 129, 0.12);
-  color: #047857;
-  font-size: 0.75rem;
-  font-weight: 700;
-  border-radius: 6px;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  padding: 0 8px 0 6px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
-.tex-upload-btn {
-  display: inline-flex;
+.stex-log-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.stex-log-tab {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.stex-log-tab:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.stex-log-tab.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.stex-log-head > .stex-icon-btn {
+  margin-left: auto;
+}
+
+.stex-log-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.stex-problem-list {
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stex-problem {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--danger);
+  border-radius: 5px;
+  background: var(--panel-2);
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.stex-problem:hover {
+  border-color: var(--border);
+  border-left-color: var(--danger);
+}
+
+.stex-problem.warn {
+  border-left-color: var(--warn);
+}
+
+.stex-problem-loc {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stex-problem-msg {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.stex-problem-empty {
+  padding: 18px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.stex-raw-log {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stex-statusbar {
+  height: 26px;
+  flex: none;
+  display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 14px;
+  padding: 0 12px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  font-size: 10.5px;
+  color: var(--text-faint);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.stex-statusbar .stex-grow {
+  flex: 1;
+}
+
+.stex-status-problems {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ───────────────────────── Splitter ───────────────────────── */
+
+.stex-splitter {
+  flex: 0 0 6px;
+  position: relative;
+  cursor: col-resize;
+  background: var(--border);
+  transition: background 0.12s;
+}
+
+.stex-splitter:hover,
+.stex-app.dragging .stex-splitter {
+  background: var(--accent);
+}
+
+.stex-app.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* ───────────────────────── PDF ───────────────────────── */
+
+.stex-pdf-pane {
+  flex: 1 1 0;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  background: var(--pdf-bg);
+  position: relative;
+  min-height: 0;
+}
+
+.stex-pdf-bar {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.stex-pdf-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.stex-page-info {
+  min-width: 62px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.stex-zoom-info {
+  min-width: 66px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.stex-vsep {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 4px;
+}
+
+.stex-pdf-bar .stex-grow {
+  flex: 1;
+}
+
+.stex-stale {
+  font-size: 10.5px;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid rgba(240, 180, 90, 0.3);
+  border-radius: 10px;
+  padding: 2px 8px;
+  margin-right: 2px;
+}
+
+.stex-pdf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 26px 44px;
+  position: relative;
+  scroll-behavior: auto;
+}
+
+.stex-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  min-height: 100%;
+}
+
+.stex-pdf-page {
+  background: var(--pdf-page);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+  line-height: 0;
+  flex: none;
+}
+
+.stex-pdf-page canvas {
+  display: block;
+}
+
+.stex-pdf-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 30px;
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.stex-empty-art {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  border: 1px dashed var(--border);
+  background: var(--panel);
+  color: var(--text-faint);
+  margin-bottom: 12px;
+}
+
+.stex-empty-art svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.4;
+}
+
+.stex-pdf-empty h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.stex-pdf-empty p {
+  margin: 4px 0 16px;
+  font-size: 12.5px;
+  max-width: 320px;
+}
+
+.stex-pdf-empty .stex-btn {
+  height: 32px;
+}
+
+.stex-pdf-alert {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 107, 107, 0.4);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--danger));
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--text);
+  z-index: 3;
   cursor: pointer;
 }
 
-.tex-primary-compile {
-  font-weight: 700;
-  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.3);
+.stex-alert-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
 }
 
-.tex-pdf-fullframe {
+.stex-alert-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stex-link-btn {
+  margin-left: auto;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 3px 5px;
+  border-radius: 5px;
+}
+
+.stex-link-btn:hover {
+  background: var(--accent-soft);
+}
+
+.stex-pdf-frame {
   width: 100%;
-  height: 600px;
-  min-height: 520px;
-  border: none;
-  border-radius: 8px;
+  height: 100%;
+  min-height: 70vh;
+  border: 0;
   background: #fff;
 }
 
-.tex-actions-bar {
+/* ───────────────────────── Toast ───────────────────────── */
+
+.stex-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.65rem;
-  margin-top: 1rem;
-  flex-wrap: wrap;
+  gap: 8px;
+  z-index: 200;
+  pointer-events: none;
 }
 
-.btn-print {
-  background: #3b82f6;
-  color: #fff;
-  border: none;
-  font-weight: 700;
+.stex-toast {
+  max-width: min(520px, 88vw);
+  padding: 9px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text-faint);
+  border-radius: 8px;
+  background: var(--panel-2);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  color: var(--text);
+  animation: stex-toast-in 0.18s ease-out;
 }
 
-.btn-print:hover {
-  background: #2563eb;
-}
-
-@media (max-width: 768px) {
-  .exam-fields-grid {
-    grid-template-columns: 1fr;
+@keyframes stex-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
-  .tex-type-selector {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .tex-pdf-fullframe {
-    height: 420px;
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
+.stex-toast.error {
+  border-left-color: var(--danger);
+}
+
+.stex-toast.success {
+  border-left-color: var(--accent);
+}
+
+/* ───────────────────────── Thu gọn / mobile ───────────────────────── */
+
+.stex-app.pdf-off .stex-pdf-pane,
+.stex-app.pdf-off .stex-splitter {
+  display: none;
+}
+
+.stex-app.pdf-off .stex-editor-pane {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 860px) {
+  .stex-app {
+    --sidebar-w: 0px;
+  }
+
+  .stex-sidebar {
+    display: none;
+  }
+
+  .stex-brand-word {
+    display: none;
+  }
+
+  .stex-title-wrap {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .stex-btn.primary kbd {
+    display: none;
+  }
+
+  .stex-pdf-pane {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .stex-engine {
+    display: none;
+  }
+
+  .stex-topbar {
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  .stex-doc-name {
+    max-width: 130px;
+  }
+
+  .stex-saved {
+    display: none;
+  }
+}

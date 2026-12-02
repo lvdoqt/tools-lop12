@@ -1,951 +1,1390 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import DOMPurify from 'dompurify';
-import { api, releaseResult } from '../api';
-import { useFileResult } from '../useFileResult';
-import { ToastContainer, useToast } from '../components/Toast';
-import {
-  detectDocumentMode,
-  fetchKrokiPdf,
-  isExamDocument,
-  renderTikzWithKroki,
-  svgToPngBlob,
-} from '../lib/krokiTikz';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { API_BASE } from '../api';
+import { fetchKrokiPdf, renderTikzWithKroki } from '../lib/krokiTikz';
 import './TexToPdfPage.css';
 
-const TEMPLATES = [
-  {
-    id: 'exam2026',
-    label: '🎓 Đề thi TN THPT 2026 (Toán)',
-    source: String.raw`% ĐỀ THI THAM KHẢO TỐT NGHIỆP TRUNG HỌC PHỔ THÔNG NĂM 2026
-% Môn: TOÁN - Cấu trúc chuẩn 3 Phần theo Bộ Giáo dục & Đào tạo
-
-\begin{ex}
-    Thống kê điểm kiểm tra giữa kỳ môn Toán của $30$ học sinh lớp 11C được ghi lại ở bảng ghép nhóm sau:
-    \begin{center}
-        \begin{tabular}{|c|c|c|c|c|c|}
-            \hline
-            Điểm & $[0;2)$ & $[2;4)$ & $[4;6)$ & $[6;8)$ & $[8;10)$ \\
-            \hline
-            Số học sinh & $1$& $3$ & $8$ & $11$ & $7$ \\
-            \hline
-        \end{tabular}
-    \end{center}
-    Trung vị của mẫu số liệu trên thuộc nhóm nào dưới đây?
-    \choice
-    {$[2;4)$}
-    {$[4;6)$}
-    {\True $[6;8)$}
-    {$[8;10)$}
-    \loigiai{
-        Tổng số học sinh là $n=30$. Trung vị $M_e$ là giá trị có thứ tự là $\dfrac{30+1}{2}=15{,}5$.
-        Dựa vào bảng tần số tích lũy, ta thấy trung vị thuộc nhóm thứ bốn là nhóm $[6;8)$.
-    }
-\end{ex}
-
-\begin{ex}
-    Trong không gian $Oxyz$, cho mặt phẳng $(P)$ đi qua điểm $M(2;2;1)$ và có một vectơ pháp tuyến $\vec{n}=(5;2;-3)$. Phương trình mặt phẳng $(P)$ là
-    \choice
-    {$5x+2y-3z-17=0$}
-    {$2x+2y+z-11=0$}
-    {\True $5x+2y-3z-11=0$}
-    {$2x+2y+z-17=0$}
-    \loigiai{
-        Mặt phẳng $(P)$ có phương trình là $5(x-2)+2(y-2)-3(z-1)=0 \Leftrightarrow 5x+2y-3z-11=0$.
-    }
-\end{ex}
-
-\begin{ex}
-    Cho hàm số $y=f(x)$ liên tục trên $\mathbb{R}$ và có bảng xét dấu của $f'(x)$ như sau:
-    \begin{center}
-        \begin{tikzpicture}
-            \tkzTabInit[nocadre=false,lgt=1.2,espcl=2.5,deltacl=0.6]
-            {$x$ /0.6, $f'(x)$ /0.6}
-            {$-\infty$, $-2$, $0$, $2$, $+\infty$}
-            \tkzTabLine{,+,0,-,0,+,0,+,}
-        \end{tikzpicture}
-    \end{center}
-    Hàm số $y=f(x)$ có bao nhiêu điểm cực trị?
-    \choice
-    {$4$}
-    {\True $2$}
-    {$3$}
-    {$1$}
-    \loigiai{
-        $f'(x)$ đổi dấu $2$ lần khi đi qua $x=-2$ và $x=0$, nên hàm số có $2$ điểm cực trị.
-    }
-\end{ex}
-
-\phanII
-\begin{ex}
-    \immini{Một mô hình trò chơi vòng quay ở công viên có bán kính $R=20$ m, tâm quay $O$ ở độ cao $23$ m so với mặt đất. Hai ca bin $B, C$ vuông góc nhau $\widehat{BOC}=90^\circ$. Góc $\alpha$ là góc lượng giác hợp bởi tia $OA$ và $OB$.}
-    {   \begin{tikzpicture}[scale=0.65, font=\footnotesize, line join=round, line cap=round, >=stealth]
-            \draw[->] (-2.8,0) -- (3.5,0) node[below] {$x$};
-            \draw[->] (0,-2.8) -- (0,3.2) node[left] {$y$};
-            \draw[thick] (0,0) circle (2.2);
-            \coordinate (A) at (2.2,0);
-            \coordinate (B) at (30:2.2);
-            \draw[fill=black] (A) circle (1.5pt) node[below right]{$A$};
-            \draw[fill=black] (B) circle (1.5pt) node[above right]{$B$};
-            \draw (0,0) -- (B);
-            \draw (0.5,0) arc (0:30:0.5);
-            \node at (15:0.75) {$\alpha$};
-        \end{tikzpicture}}
-    \choiceTF
-    {\True Chiều cao của điểm $B$ so với mặt đất là $h_B = 23 + 20\sin \alpha$ (mét)}
-    {\True Khi $\alpha = 45^\circ$ thì chiều cao của $B$ so với mặt đất xấp xỉ $37{,}14$ m}
-    {Khi $B$ ở vị trí thấp nhất thì $\alpha = 0^\circ$}
-    {\True Điểm $B$ đạt độ cao lớn nhất bằng $43$ m}
-    \loigiai{
-        Chiều cao tối đa là $23 + 20 = 43$ m. Với $\alpha = 45^\circ$, $h_B = 23 + 20\sin 45^\circ \approx 37{,}14$ m.
-    }
-\end{ex}
-
-\phanIII
-\begin{ex}
-    Trong một vòng tuyển chọn, $40$ thí sinh thể hiện phong cách Dân gian và Nhạc nhẹ. Có $28$ thí sinh đạt Dân gian, $25$ thí sinh đạt Nhạc nhẹ và $5$ thí sinh không đạt cả hai. Ban giám khảo chọn ngẫu nhiên $3$ thí sinh từ danh sách đạt Dân gian. Tính xác suất để trong $3$ người được chọn có đúng $2$ người đạt thêm phong cách Nhạc nhẹ (Kết quả làm tròn đến hàng phần trăm).
-    \shortans{$0{,}47$}
-    \loigiai{
-        Số thí sinh đạt cả hai phong cách là $28 + 25 - (40 - 5) = 18$.
-        Xác suất cần tính là $P = \dfrac{\mathrm{C}_{18}^2 \cdot \mathrm{C}_{10}^1}{\mathrm{C}_{28}^3} = \dfrac{153 \cdot 10}{3\,276} \approx 0{,}47$.
-    }
-\end{ex}`,
-  },
-  {
-    id: 'flowchart',
-    label: 'Sơ đồ khối (Flowchart)',
-    source: String.raw`\documentclass[tikz,border=8pt]{standalone}
-\usepackage[T1]{fontenc}
+const DEFAULT_DOC = String.raw`\documentclass[12pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[T5]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2cm]{geometry}
+\usepackage[loigiai]{ex_test}
+
 \begin{document}
-\begin{tikzpicture}[
-  box/.style={rectangle,rounded corners,draw=purple!70!black,fill=purple!10,minimum width=30mm,minimum height=10mm,align=center},
-  arrow/.style={-{Stealth[length=3mm]},thick}, node distance=14mm
-]
-  \node[box] (start) {Bắt đầu};
-  \node[box,below=of start] (task) {Xử lý dữ liệu};
-  \node[box,below=of task] (end) {Kết thúc};
-  \draw[arrow] (start) -- (task);
-  \draw[arrow] (task) -- (end);
-\end{tikzpicture}
-\end{document}`,
-  },
-  {
-    id: 'variation',
-    label: 'Bảng biến thiên (tkz-tab)',
-    source: String.raw`\begin{tikzpicture}
-  \tkzTabInit[lgt=1.5, espcl=2.5, deltacl=0.6]
-    {$x$ / 0.8, $y'$ / 0.8, $y$ / 2.2}
-    {$-\infty$, $x_1$, $x_2$, $+\infty$}
-  \tkzTabLine{, +, 0, -, 0, +, }
-  \tkzTabVar{-/ $-\infty$, +/ $y_{\text{CĐ}}$, -/ $y_{\text{CT}}$, +/ $+\infty$}
-\end{tikzpicture}`,
-  },
-  {
-    id: 'euclide',
-    label: 'Hình phẳng (tkz-euclide)',
-    source: String.raw`\begin{tikzpicture}[scale=1]
-  \tkzDefPoint(0,0){A}
-  \tkzDefPoint(4,0){B}
-  \tkzDefPoint(1,3){C}
-  \tkzDrawPolygon[thick,fill=teal!10](A,B,C)
-  \tkzDrawPoints[size=4,fill=red](A,B,C)
-  \tkzLabelPoints[below left](A)
-  \tkzLabelPoints[below right](B)
-  \tkzLabelPoints[above](C)
-\end{tikzpicture}`,
-  },
-  {
-    id: 'pgfplots',
-    label: 'Đồ thị toạ độ (pgfplots)',
-    source: String.raw`\begin{tikzpicture}
-  \begin{axis}[
-    width=8cm, height=6cm,
-    axis lines=middle,
-    xlabel={$x$}, ylabel={$y$},
-    xmin=-3, xmax=3, ymin=-2, ymax=6,
-    grid=both, grid style={line width=.1pt, draw=gray!20},
-    samples=100
-  ]
-    \addplot[blue,thick,domain=-2.4:2.4] {x^2 - 1};
-    \addlegendentry{$y = x^2 - 1$}
-  \end{axis}
-\end{tikzpicture}`,
-  },
-  {
-    id: 'pyramid',
-    label: 'Hình không gian',
-    source: String.raw`\begin{tikzpicture}[scale=1]
-  \coordinate (A) at (0,0); \coordinate (B) at (3.8,0);
-  \coordinate (C) at (5,1.35); \coordinate (D) at (1.2,1.35); \coordinate (S) at (2.5,4);
-  \draw[thick] (A)--(B)--(C)--(D)--cycle;
-  \draw[thick] (S)--(A) (S)--(B) (S)--(C); \draw[thick,dashed] (S)--(D);
-  \foreach \p/\pos in {A/below left,B/below right,C/right,D/left,S/above}
-    \fill (\p) circle (1.5pt) node[\pos] {$\p$};
-\end{tikzpicture}`,
-  },
-];
 
-const SAMPLE_TEX = TEMPLATES[0].source;
-const ZOOM_LEVELS = [25, 50, 75, 100, 125, 150, 200, 300, 400];
+\begin{center}
+{\Large\bfseries ĐỀ KIỂM TRA}\\[2pt]
+Môn: Toán 12 -- Thời gian: 90 phút
+\end{center}
 
-function extractTex(input) {
-  const trimmed = (input || '').trim();
-  if (!trimmed.startsWith('{')) return trimmed;
-  let value;
-  try {
-    value = JSON.parse(trimmed);
-  } catch {
-    throw new Error('JSON không hợp lệ. Hãy dùng trường tex, source, latex hoặc tikz.');
+\begin{ex}%[2D1N1-1]
+Cho hàm số $y=f(x)$ có đạo hàm $f'(x)=x^2-1$. Hàm số nghịch biến trên khoảng nào?
+\choice
+{$(-\infty;-1)$}
+{\True $(-1;1)$}
+{$(1;+\infty)$}
+{$(0;2)$}
+\loigiai{
+Ta có $f'(x)<0 \Leftrightarrow -1<x<1$.
+}
+\end{ex}
+
+\begin{ex}%[2H5H1-2]
+Cho hình chóp $S.ABC$ có $SA$ vuông góc với đáy, $SA=3$, diện tích đáy bằng $4$.
+Thể tích khối chóp bằng
+\choice
+{\True $4$}
+{$6$}
+{$12$}
+{$2$}
+\loigiai{
+$V=\dfrac{1}{3}\cdot SA\cdot S_{ABC}=\dfrac{1}{3}\cdot 3\cdot 4=4$.
+}
+\end{ex}
+
+\end{document}
+`;
+
+const KEY = {
+  source: 'stex2.source',
+  name: 'stex2.name',
+  engine: 'stex2.engine',
+  theme: 'stex2.theme',
+  split: 'stex2.split',
+  pdf: 'stex2.pdf',
+  pdfHash: 'stex2.pdfHash',
+};
+
+const LOCAL_HELPER_URL = 'http://127.0.0.1:5178';
+const TOKEN_RE = /(\\[a-zA-Z@]+\*?)|(%[^\n]*)|(\$\$[\s\S]*?\$\$|\$[^$\n]*\$)|(\\.)/g;
+
+function escHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function clamp(n, min, max) {
+  return Math.min(max, Math.max(min, n));
+}
+
+function fromBase64(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function toBase64(bytes) {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
-  if (typeof value === 'string') return value;
-  for (const key of ['tex', 'source', 'latex', 'tikz']) {
-    if (typeof value?.[key] === 'string' && value[key].trim()) {
-      const code = value[key].trim();
-      return key === 'tikz' && !code.includes('\\begin{tikzpicture}')
-        ? `\\begin{tikzpicture}\n${code}\n\\end{tikzpicture}`
-        : code;
-    }
+  return btoa(bin);
+}
+
+function hashSource(src) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < src.length; i++) {
+    h ^= src.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
   }
-  throw new Error('JSON cần có trường tex, source, latex hoặc tikz chứa mã LaTeX.');
+  return `${(h >>> 0).toString(36)}:${src.length}`;
+}
+
+function fileSafe(name) {
+  const clean = String(name || 'bai-viet')
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean || 'bai-viet';
+}
+
+function highlightLatex(src) {
+  let out = '';
+  let last = 0;
+  let m;
+  TOKEN_RE.lastIndex = 0;
+  while ((m = TOKEN_RE.exec(src))) {
+    out += escHtml(src.slice(last, m.index));
+    const cls = m[1]
+      ? 'stex-tok-cmd'
+      : m[2]
+        ? 'stex-tok-com'
+        : m[3]
+          ? 'stex-tok-math'
+          : 'stex-tok-esc';
+    out += `<span class="${cls}">${escHtml(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  out += escHtml(src.slice(last));
+  if (out.endsWith('\n')) out += ' ';
+  return out;
 }
 
 export default function TexToPdfPage() {
-  const [input, setInput] = useState(() => {
+  const [source, setSource] = useState(() => {
     try {
-      return localStorage.getItem('tools-all-tex-draft') || SAMPLE_TEX;
+      const saved = localStorage.getItem(KEY.source);
+      return saved && saved.trim() ? saved : DEFAULT_DOC;
     } catch {
-      return SAMPLE_TEX;
+      return DEFAULT_DOC;
     }
   });
 
-  // Mode: 'exam' (A4 Exam Paper) | 'a4' (Multi-page A4 LaTeX) | 'tikz' (Standalone graphics)
-  const [docType, setDocType] = useState(() => detectDocumentMode(input));
+  const [docName, setDocName] = useState(() => {
+    try {
+      return localStorage.getItem(KEY.name) || 'Đề mẫu';
+    } catch {
+      return 'Đề mẫu';
+    }
+  });
 
-  // Exam Configurations
-  const [examMode, setExamMode] = useState('student'); // 'student' | 'solution' | 'student_with_answers'
-  const [examCode, setExamCode] = useState('101');
-  const [examOrg, setExamOrg] = useState('BỘ GIÁO DỤC VÀ ĐÀO TẠO');
-  const [examTitle, setExamTitle] = useState('KỲ THI TỐT NGHIỆP TRUNG HỌC PHỔ THÔNG NĂM 2026');
-  const [examSubject, setExamSubject] = useState('Bài thi: TOÁN');
-  const [examTime, setExamTime] = useState('90 phút');
+  const [engine, setEngine] = useState(() => {
+    try {
+      const saved = localStorage.getItem(KEY.engine);
+      return saved === 'xelatex' ? 'xelatex' : 'pdflatex';
+    } catch {
+      return 'pdflatex';
+    }
+  });
 
-  const [dpi, setDpi] = useState(180);
-  const [previewTab, setPreviewTab] = useState('pdf'); // 'pdf' | 'image'
-  const [zoom, setZoom] = useState(100);
-  const [svgText, setSvgText] = useState(null);
-  const [compileStatus, setCompileStatus] = useState('idle'); // 'idle' | 'rendering' | 'success' | 'error'
-  const [compileError, setCompileError] = useState(null);
-  const [result, setResult] = useFileResult();
-  const [loading, setLoading] = useState(false);
-  const [pageCount, setPageCount] = useState(null);
-  const { toasts, addToast } = useToast();
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem(KEY.theme);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
 
+  const [split, setSplit] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(KEY.split));
+      return Number.isFinite(saved) && saved > 0 ? clamp(saved, 0.28, 0.78) : 0.5;
+    } catch {
+      return 0.5;
+    }
+  });
+
+  const [pdfOff, setPdfOff] = useState(() => typeof window !== 'undefined' && window.innerWidth < 720);
+  const [dragging, setDragging] = useState(false);
+
+  const [savedLabel, setSavedLabel] = useState('Đã lưu');
+  const [dirty, setDirty] = useState(false);
+  const [cursor, setCursor] = useState({ line: 1, col: 1 });
+
+  const [busy, setBusy] = useState(false);
+  const [compileMs, setCompileMs] = useState(null);
+  const [errors, setErrors] = useState([]);
+  const [warnings, setWarnings] = useState([]);
+  const [rawLog, setRawLog] = useState('');
+  const [logOpen, setLogOpen] = useState(false);
+  const [logView, setLogView] = useState('problems');
+  const [alertText, setAlertText] = useState('');
+
+  const [hasPdf, setHasPdf] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [page, setPage] = useState(1);
+  const [numPages, setNumPages] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [fallbackMode, setFallbackMode] = useState(false);
+
+  const [serverState, setServerState] = useState({
+    ok: null,
+    text: 'Đang kiểm tra TeX…',
+    mode: null, // 'backend' | 'local-helper' | 'kroki'
+    xelatex: true,
+  });
+
+  const [toasts, setToasts] = useState([]);
+
+  const appRef = useRef(null);
+  const workRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const splitterRef = useRef(null);
+  const codeRef = useRef(null);
+  const highlightRef = useRef(null);
+  const gutterInnerRef = useRef(null);
   const fileInputRef = useRef(null);
-  const abortControllerRef = useRef(null);
-  const currentRenderIdRef = useRef(0);
-  const iframeRef = useRef(null);
+  const pdfScrollRef = useRef(null);
+  const pdfPagesRef = useRef(null);
 
-  // Autosave draft in localStorage
+  const pdfBytesRef = useRef(null);
+  const pdfUrlRef = useRef(null);
+  const pdfDocRef = useRef(null);
+  const pdfjsRef = useRef(null);
+  const pdfjsFailedRef = useRef(false);
+  const renderGenRef = useRef(0);
+  const pageRef = useRef(1);
+  const zoomRef = useRef(1);
+  const busyRef = useRef(false);
+  const serverModeRef = useRef(null);
+  const sourceRef = useRef(source);
+  const engineRef = useRef(engine);
+  const docNameRef = useRef(docName);
+  const saveTimerRef = useRef(null);
+
+  sourceRef.current = source;
+  engineRef.current = engine;
+  docNameRef.current = docName;
+  zoomRef.current = zoom;
+  pageRef.current = page;
+
+  const toast = useCallback((message, kind = 'info') => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev, { id, message, kind }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4200);
+  }, []);
+
+  // Stats & Syntax Highlighting
+  const linesCount = useMemo(() => source.split('\n').length, [source]);
+  const exCount = useMemo(() => (source.match(/\\begin\{ex\}/g) || []).length, [source]);
+  const highlightedHtml = useMemo(() => highlightLatex(source), [source]);
+
+  // Document title
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const prev = document.title;
+    document.title = `${docName.trim() || 'Đề mẫu'} — S.TeX`;
+    return () => {
+      document.title = prev;
+    };
+  }, [docName]);
+
+  // Persist theme
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEY.theme, theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
+
+  // Autosave
+  const scheduleSave = useCallback((nextSource, nextName, nextEngine) => {
+    setSavedLabel('Đang lưu…');
+    setDirty(true);
+    clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
       try {
-        localStorage.setItem('tools-all-tex-draft', input);
+        localStorage.setItem(KEY.source, nextSource);
+        localStorage.setItem(KEY.name, (nextName || '').trim() || 'Đề mẫu');
+        localStorage.setItem(KEY.engine, nextEngine);
       } catch {
-        /* ignore storage error */
+        /* ignore storage quota */
       }
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [input]);
+      setSavedLabel('Đã lưu');
+      setDirty(false);
+    }, 420);
+  }, []);
 
-  // Auto-detect exam code changes
-  useEffect(() => {
-    if (isExamDocument(input)) {
-      setDocType('exam');
-      if (previewTab === 'image' && !result) {
-        setPreviewTab('pdf');
+  const syncScroll = useCallback(() => {
+    const el = codeRef.current;
+    if (!el) return;
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = el.scrollTop;
+      highlightRef.current.scrollLeft = el.scrollLeft;
+    }
+    if (gutterInnerRef.current) {
+      gutterInnerRef.current.style.transform = `translateY(${-el.scrollTop}px)`;
+    }
+  }, []);
+
+  const updateCursor = useCallback(() => {
+    const el = codeRef.current;
+    if (!el) return;
+    const pos = el.selectionStart || 0;
+    const before = el.value.slice(0, pos);
+    const line = before.split('\n').length;
+    const col = pos - before.lastIndexOf('\n');
+    setCursor({ line, col });
+  }, []);
+
+  const insertAtCursor = useCallback(
+    (text) => {
+      const el = codeRef.current;
+      if (!el) return;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const next = el.value.slice(0, start) + text + el.value.slice(end);
+      setSource(next);
+      scheduleSave(next, docNameRef.current, engineRef.current);
+      if (pdfBytesRef.current) setStale(true);
+      requestAnimationFrame(() => {
+        if (!codeRef.current) return;
+        const caret = start + text.length;
+        codeRef.current.setSelectionRange(caret, caret);
+        updateCursor();
+        syncScroll();
+      });
+    },
+    [scheduleSave, syncScroll, updateCursor],
+  );
+
+  const gotoLine = useCallback(
+    (line) => {
+      const el = codeRef.current;
+      if (!el) return;
+      const lines = el.value.split('\n');
+      if (!line || line < 1 || line > lines.length) return;
+      let offset = 0;
+      for (let i = 0; i < line - 1; i++) offset += lines[i].length + 1;
+      const end = offset + lines[line - 1].length;
+      el.focus();
+      el.setSelectionRange(offset, end);
+      const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 23;
+      el.scrollTop = Math.max(0, (line - 1) * lineHeight - el.clientHeight / 3);
+      syncScroll();
+      updateCursor();
+    },
+    [syncScroll, updateCursor],
+  );
+
+  // ───────────────────────── PDF.js Renderer ─────────────────────────
+
+  const makePdfUrl = useCallback((bytes) => {
+    if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
+    pdfUrlRef.current = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    return pdfUrlRef.current;
+  }, []);
+
+  const getPdfjs = useCallback(async () => {
+    if (pdfjsRef.current) return pdfjsRef.current;
+    if (pdfjsFailedRef.current) throw new Error('PDF.js không khả dụng');
+    try {
+      const pdfjsUrl = `${window.location.origin}/stex-assets/vendor-pdf.js`;
+      const mod = await import(/* @vite-ignore */ pdfjsUrl);
+      mod.GlobalWorkerOptions.workerSrc = `${window.location.origin}/stex-assets/pdf.worker.min.mjs`;
+      pdfjsRef.current = mod;
+      return mod;
+    } catch (err) {
+      pdfjsFailedRef.current = true;
+      throw err;
+    }
+  }, []);
+
+  const scrollToPage = useCallback((targetPage, smooth = false) => {
+    const pagesEl = pdfPagesRef.current;
+    const scrollEl = pdfScrollRef.current;
+    if (!pagesEl || !scrollEl) return;
+    const node = [...pagesEl.children].find((n) => Number(n.dataset.page) === targetPage);
+    if (!node) return;
+    const top =
+      node.getBoundingClientRect().top -
+      scrollEl.getBoundingClientRect().top +
+      scrollEl.scrollTop -
+      14;
+    scrollEl.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+
+  const fallbackPdf = useCallback(
+    (bytes) => {
+      const url = makePdfUrl(bytes);
+      const pagesEl = pdfPagesRef.current;
+      if (pagesEl) {
+        pagesEl.textContent = '';
+        const frame = document.createElement('iframe');
+        frame.className = 'stex-pdf-frame';
+        frame.title = 'Bản xem trước PDF';
+        frame.src = `${url}#toolbar=0&navpanes=0&view=FitH`;
+        pagesEl.append(frame);
       }
-    }
-  }, [input, previewTab, result]);
+      setFallbackMode(true);
+      setHasPdf(true);
+      setNumPages(0);
+    },
+    [makePdfUrl],
+  );
 
-  // Core render implementation
-  const executeRender = useCallback(async (codeToRender, targetDpi, isAutomatic = false) => {
-    let source;
-    try {
-      source = extractTex(codeToRender);
-    } catch (error) {
-      if (!isAutomatic) addToast(error.message, 'error', 6000);
-      setCompileStatus('error');
-      setCompileError(error.message);
-      return;
-    }
+  const renderPdf = useCallback(
+    async (bytes, { targetPage = 1, targetZoom } = {}) => {
+      if (!bytes) return;
+      const gen = ++renderGenRef.current;
+      const effectiveZoom = targetZoom ?? zoomRef.current;
 
-    const trimmed = (source || '').trim();
-    if (!trimmed) {
-      if (!isAutomatic) addToast('Hãy nhập hoặc mở file mã TeX.', 'warning');
-      return;
-    }
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
-    const renderId = ++currentRenderIdRef.current;
-    setLoading(true);
-    setCompileStatus('rendering');
-
-    const isExam = docType === 'exam';
-    const isMultiPageA4 = docType === 'exam' || docType === 'a4';
-
-    try {
-      const outputId = (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : `tex-${Date.now()}`;
-      const objectUrls = [];
-      let svg = null;
-      let downloads = {};
-      let returnedPageCount = null;
-
-      const examOptions = {
-        mode: docType,
-        examMode,
-        examCode,
-        examOrg,
-        examTitle,
-        examSubject,
-        examTime: `${examTime}, không kể thời gian phát đề`,
-        signal: abortController.signal,
-      };
-
+      let mod;
       try {
-        // Fast path: direct Kroki TeX Engine call from browser
-        const krokiRes = await renderTikzWithKroki(trimmed, examOptions);
-        svg = krokiRes.svg;
-
-        if (svg) {
-          const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-          const svgUrl = URL.createObjectURL(svgBlob);
-          objectUrls.push(svgUrl);
-          downloads.svg = svgUrl;
-
-          try {
-            const pngBlob = await svgToPngBlob(svg, targetDpi);
-            if (pngBlob) {
-              const pngUrl = URL.createObjectURL(pngBlob);
-              objectUrls.push(pngUrl);
-              downloads.png = pngUrl;
-            }
-          } catch {
-            /* non-fatal */
-          }
-        }
-
-        const texBlob = new Blob([krokiRes.document || trimmed], { type: 'application/x-tex;charset=utf-8' });
-        const texUrl = URL.createObjectURL(texBlob);
-        objectUrls.push(texUrl);
-        downloads.tex = texUrl;
-
-        // Vector PDF
-        let pdfBlob = krokiRes.pdfBlob;
-        if (!pdfBlob && krokiRes.document) {
-          pdfBlob = await fetchKrokiPdf(krokiRes.document, { signal: abortController.signal });
-        }
-
-        if (pdfBlob) {
-          const pdfUrl = URL.createObjectURL(pdfBlob);
-          objectUrls.push(pdfUrl);
-          downloads.pdf = pdfUrl;
-        }
-      } catch (krokiErr) {
-        if (abortController.signal.aborted) return;
-        // Fallback to backend /api/tikz/render
-        try {
-          const backendData = await api.renderTikz(trimmed, targetDpi, {
-            is_exam: isExam,
-            exam_mode: examMode,
-            exam_code: examCode,
-            exam_org: examOrg,
-            exam_title: examTitle,
-            exam_subject: examSubject,
-          });
-
-          if (renderId !== currentRenderIdRef.current) {
-            releaseResult(backendData);
-            return;
-          }
-          downloads = backendData.downloads || {};
-          returnedPageCount = backendData.page_count;
-          if (downloads.svg) {
-            svg = await (await fetch(downloads.svg)).text();
-          }
-          (backendData.objectUrls || []).forEach(url => objectUrls.push(url));
-        } catch {
-          throw krokiErr;
-        }
-      }
-
-      if (renderId !== currentRenderIdRef.current) {
-        objectUrls.forEach(url => URL.revokeObjectURL(url));
+        mod = await getPdfjs();
+      } catch {
+        if (gen === renderGenRef.current) fallbackPdf(bytes);
         return;
       }
 
-      setSvgText(svg);
-      setCompileError(null);
-      setCompileStatus('success');
-      setPageCount(returnedPageCount);
-
-      if (isMultiPageA4 || !svg) {
-        setPreviewTab('pdf');
+      let doc;
+      try {
+        doc = await mod.getDocument({ data: bytes.slice() }).promise;
+      } catch {
+        if (gen === renderGenRef.current) fallbackPdf(bytes);
+        return;
       }
 
-      const fileResult = {
-        output_id: outputId,
-        preview_url: downloads.svg || downloads.png,
-        pdf_preview_url: downloads.pdf,
-        downloads,
-        objectUrls,
-        isExam,
-      };
-
-      setResult(fileResult);
-
-      if (!isAutomatic) {
-        addToast(
-          isExam
-            ? '✅ Đã biên dịch Đề thi thành tài liệu PDF A4 thành công!'
-            : isMultiPageA4
-              ? '✅ Đã biên dịch LaTeX thành tài liệu PDF A4 nhiều trang chuẩn lề!'
-              : '✅ Đã biên dịch TeX/TikZ thành ảnh và PDF',
-          'success',
-          4500,
-        );
+      if (gen !== renderGenRef.current) {
+        doc.destroy().catch(() => {});
+        return;
       }
-    } catch (err) {
-      if (abortController.signal.aborted) return;
-      if (renderId === currentRenderIdRef.current) {
-        setCompileStatus('error');
-        setCompileError(err.message || 'Lỗi biên dịch TeX / TikZ');
-        if (!isAutomatic) {
-          addToast(`❌ ${err.message}`, 'error', 7000);
+
+      if (pdfDocRef.current && pdfDocRef.current !== doc) {
+        pdfDocRef.current.destroy().catch(() => {});
+      }
+      pdfDocRef.current = doc;
+      setFallbackMode(false);
+
+      const scrollEl = pdfScrollRef.current;
+      const pagesEl = pdfPagesRef.current;
+      if (!scrollEl || !pagesEl) return;
+
+      const width = Math.max(180, scrollEl.clientWidth - 52);
+      const first = await doc.getPage(1);
+      const base = first.getViewport({ scale: 1 }).width;
+      const fit = width / base;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+      pagesEl.textContent = '';
+
+      for (let n = 1; n <= doc.numPages; n++) {
+        if (gen !== renderGenRef.current) return;
+        const pdfPage = await doc.getPage(n);
+        const viewport = pdfPage.getViewport({ scale: fit * effectiveZoom });
+        const wrap = document.createElement('div');
+        wrap.className = 'stex-pdf-page';
+        wrap.dataset.page = String(n);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
+        canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
+        canvas.style.width = `${viewport.width}px`;
+        canvas.style.height = `${viewport.height}px`;
+        wrap.append(canvas);
+        pagesEl.append(wrap);
+        const ctx = canvas.getContext('2d', { alpha: false });
+        await pdfPage.render({
+          canvasContext: ctx,
+          viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+        }).promise;
+      }
+
+      if (gen !== renderGenRef.current) return;
+
+      setHasPdf(true);
+      setNumPages(doc.numPages);
+      const clampedPage = clamp(targetPage, 1, doc.numPages);
+      setPage(clampedPage);
+      if (clampedPage > 1) scrollToPage(clampedPage);
+    },
+    [fallbackPdf, getPdfjs, scrollToPage],
+  );
+
+  // ResizeObserver for PDF scroll area
+  useEffect(() => {
+    const scrollEl = pdfScrollRef.current;
+    if (!scrollEl) return undefined;
+    let lastWidth = scrollEl.clientWidth;
+    let timer = null;
+    const observer = new ResizeObserver(() => {
+      const width = scrollEl.clientWidth;
+      if (Math.abs(width - lastWidth) < 8) return;
+      lastWidth = width;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (pdfBytesRef.current && width > 0 && !pdfOff) {
+          renderPdf(pdfBytesRef.current, { targetPage: pageRef.current });
+        }
+      }, 220);
+    });
+    observer.observe(scrollEl);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [pdfOff, renderPdf]);
+
+  // Track current page on scroll
+  useEffect(() => {
+    const scrollEl = pdfScrollRef.current;
+    if (!scrollEl) return undefined;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking || !pdfDocRef.current || !pdfPagesRef.current) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const top = scrollEl.getBoundingClientRect().top + 90;
+        let current = 1;
+        for (const node of pdfPagesRef.current.children) {
+          if (node.getBoundingClientRect().top <= top) {
+            current = Number(node.dataset.page) || current;
+          }
+        }
+        if (current !== pageRef.current) {
+          setPage(current);
+        }
+      });
+    };
+    scrollEl.addEventListener('scroll', onScroll, { passive: true });
+    return () => scrollEl.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Cleanup URLs / PDF doc on unmount
+  useEffect(() => {
+    return () => {
+      clearTimeout(saveTimerRef.current);
+      if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
+      if (pdfDocRef.current) pdfDocRef.current.destroy().catch(() => {});
+    };
+  }, []);
+
+  // ───────────────────────── Server Check & Compile ─────────────────────────
+
+  const checkServer = useCallback(async () => {
+    // 1. Check FastAPI backend /api/stex/status
+    try {
+      const res = await fetch(`${API_BASE}/stex/status`);
+      if (res.ok) {
+        const s = await res.json();
+        if (s.app === 'sang-tex' && (s.pdflatex || s.xelatex)) {
+          const dist = s.dist === 'miktex' ? 'MiKTeX' : s.dist === 'texlive' ? 'TeX Live' : 'TeX';
+          serverModeRef.current = 'backend';
+          setServerState({
+            ok: true,
+            text: `${dist}${s.exTest ? ` · ex_test ${s.exTest}` : ''}`,
+            mode: 'backend',
+            xelatex: Boolean(s.xelatex),
+          });
+          if (!s.xelatex && engineRef.current === 'xelatex') setEngine('pdflatex');
+          return { mode: 'backend', status: s };
         }
       }
-    } finally {
-      if (renderId === currentRenderIdRef.current) {
-        setLoading(false);
+    } catch {
+      /* backend unreachable or no local TeX */
+    }
+
+    // 2. Check S.TeX local helper on 127.0.0.1:5178
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1400);
+      const res = await fetch(`${LOCAL_HELPER_URL}/api/status`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const s = await res.json();
+        if (s.app === 'sang-tex' && (s.pdflatex || s.xelatex)) {
+          const dist = s.dist === 'miktex' ? 'MiKTeX' : s.dist === 'texlive' ? 'TeX Live' : 'TeX';
+          serverModeRef.current = 'local-helper';
+          setServerState({
+            ok: true,
+            text: `${dist}${s.exTest ? ` · ex_test ${s.exTest}` : ''}`,
+            mode: 'local-helper',
+            xelatex: Boolean(s.xelatex),
+          });
+          if (!s.xelatex && engineRef.current === 'xelatex') setEngine('pdflatex');
+          return { mode: 'local-helper', status: s };
+        }
       }
+    } catch {
+      /* helper not running */
     }
-  }, [addToast, docType, examCode, examMode, examOrg, examSubject, examTime, examTitle, setResult]);
 
-  const handleManualCompile = () => {
-    executeRender(input, dpi, false);
+    // 3. Fallback to Cloud Kroki TeX Engine
+    serverModeRef.current = 'kroki';
+    setServerState({
+      ok: true,
+      text: 'Cloud · Kroki TeX',
+      mode: 'kroki',
+      xelatex: false,
+    });
+    if (engineRef.current === 'xelatex') setEngine('pdflatex');
+    return { mode: 'kroki', status: null };
+  }, []);
+
+  const applyCompileResult = useCallback(
+    (data) => {
+      const nextErrors = data.errors || [];
+      const nextWarnings = data.warnings || [];
+      setErrors(nextErrors);
+      setWarnings(nextWarnings);
+      setRawLog(data.log || 'Chưa có nhật ký.');
+      setCompileMs(data.ms ?? null);
+
+      if (data.pdf) {
+        const bytes = fromBase64(data.pdf);
+        pdfBytesRef.current = bytes;
+        makePdfUrl(bytes);
+        setHasPdf(true);
+        setStale(false);
+        try {
+          sessionStorage.setItem(KEY.pdf, data.pdf);
+          localStorage.setItem(KEY.pdfHash, hashSource(sourceRef.current));
+        } catch {
+          /* sessionStorage quota exceeded */
+        }
+        renderPdf(bytes, { targetPage: 1 });
+      }
+
+      if (nextErrors.length) {
+        setAlertText(`${nextErrors.length} lỗi biên dịch — bấm để xem chi tiết`);
+        setLogOpen(true);
+        setLogView('problems');
+      } else {
+        setAlertText(data.pdf ? '' : 'Không tạo được PDF — xem nhật ký TeX');
+      }
+      if (!data.pdf && pdfBytesRef.current) setStale(true);
+    },
+    [makePdfUrl, renderPdf],
+  );
+
+  const compile = useCallback(
+    async ({ auto = false } = {}) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+
+      const mode = serverModeRef.current || 'backend';
+      const currentSource = sourceRef.current;
+      const currentEngine = engineRef.current;
+
+      try {
+        if (mode === 'backend' || mode === 'local-helper') {
+          const url = mode === 'backend' ? `${API_BASE}/stex/compile` : `${LOCAL_HELPER_URL}/api/compile`;
+          const headers = { 'content-type': 'application/json' };
+          if (mode === 'local-helper') headers['x-sang-tex'] = '1';
+
+          const res = await fetch(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              main: 'main.tex',
+              files: [{ name: 'main.tex', content: currentSource }],
+              engine: currentEngine,
+              keep: true,
+              session: 'stex-local',
+            }),
+          });
+
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            throw new Error(data?.detail || data?.error || `Máy chủ trả về ${res.status}`);
+          }
+          applyCompileResult(data);
+        } else {
+          // Cloud fallback via Kroki TeX
+          const started = performance.now();
+          let pdfBlob = null;
+          try {
+            const krokiRes = await renderTikzWithKroki(currentSource, { mode: 'a4' });
+            pdfBlob = krokiRes.pdfBlob;
+            if (!pdfBlob && krokiRes.document) {
+              pdfBlob = await fetchKrokiPdf(krokiRes.document);
+            }
+          } catch (err) {
+            const ms = Math.round(performance.now() - started);
+            applyCompileResult({
+              ok: false,
+              pdf: null,
+              errors: [{ file: 'main.tex', line: 0, message: err.message || 'Kroki biên dịch lỗi' }],
+              warnings: [],
+              log: String(err.message || err),
+              ms,
+            });
+            return;
+          }
+          const bytes = new Uint8Array(await pdfBlob.arrayBuffer());
+          const ms = Math.round(performance.now() - started);
+          applyCompileResult({
+            ok: true,
+            pdf: toBase64(bytes),
+            errors: [],
+            warnings: [],
+            log: 'Biên dịch thành công qua Cloud Kroki TeX.',
+            ms,
+          });
+        }
+      } catch (err) {
+        setCompileMs(null);
+        if (!auto) toast(err.message || 'Biên dịch thất bại', 'error');
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    },
+    [applyCompileResult, toast],
+  );
+
+  // Boot: check server, restore cached PDF or auto-compile
+  useEffect(() => {
+    let cancelled = false;
+    let cached = null;
+    try {
+      cached = sessionStorage.getItem(KEY.pdf);
+    } catch {
+      cached = null;
+    }
+
+    checkServer().then(() => {
+      if (cancelled) return;
+      if (cached) {
+        try {
+          const bytes = fromBase64(cached);
+          pdfBytesRef.current = bytes;
+          makePdfUrl(bytes);
+          setHasPdf(true);
+          renderPdf(bytes, { targetPage: 1 });
+          let oldHash = null;
+          try {
+            oldHash = localStorage.getItem(KEY.pdfHash);
+          } catch {
+            oldHash = null;
+          }
+          if (oldHash && oldHash !== hashSource(sourceRef.current)) setStale(true);
+          return;
+        } catch {
+          /* corrupted cached pdf -> recompile */
+        }
+      }
+      compile({ auto: true });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [checkServer, compile, makePdfUrl, renderPdf]);
+
+  // Download PDF
+  const downloadPdf = useCallback(() => {
+    if (!pdfBytesRef.current) return;
+    const url = pdfUrlRef.current || makePdfUrl(pdfBytesRef.current);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${fileSafe(docNameRef.current)}.pdf`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }, [makePdfUrl]);
+
+  // Global keyboard shortcuts (Ctrl+Enter compile, Ctrl+S download PDF)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        compile();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        downloadPdf();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [compile, downloadPdf]);
+
+  // Splitter dragging
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const onMove = (e) => {
+      const work = workRef.current?.getBoundingClientRect();
+      const side = sidebarRef.current?.getBoundingClientRect().width || 0;
+      const splitterW = splitterRef.current?.offsetWidth || 6;
+      if (!work) return;
+      const avail = work.width - side - splitterW;
+      if (avail <= 0) return;
+      const next = clamp((e.clientX - work.left - side - splitterW / 2) / avail, 0.28, 0.78);
+      setSplit(next);
+      try {
+        localStorage.setItem(KEY.split, next.toFixed(4));
+      } catch {
+        /* ignore */
+      }
+    };
+    const onUp = () => setDragging(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [dragging]);
+
+  // Zoom & pagination handlers
+  const zoomBy = useCallback(
+    (factor) => {
+      if (!pdfBytesRef.current) return;
+      const next = clamp(Math.round(zoomRef.current * factor * 100) / 100, 0.4, 3);
+      setZoom(next);
+      renderPdf(pdfBytesRef.current, { targetPage: pageRef.current, targetZoom: next });
+    },
+    [renderPdf],
+  );
+
+  const fitWidth = useCallback(() => {
+    if (!pdfBytesRef.current) return;
+    setZoom(1);
+    renderPdf(pdfBytesRef.current, { targetPage: pageRef.current, targetZoom: 1 });
+  }, [renderPdf]);
+
+  const handlePrevPage = () => {
+    if (!numPages) return;
+    const next = clamp(page - 1, 1, numPages);
+    setPage(next);
+    scrollToPage(next, true);
   };
 
-  const loadTemplate = (template) => {
-    setInput(template.source);
-    setCompileError(null);
-    const detected = detectDocumentMode(template.source);
-    setDocType(detected);
-    if (detected === 'exam' || detected === 'a4') {
-      setPreviewTab('pdf');
-    }
+  const handleNextPage = () => {
+    if (!numPages) return;
+    const next = clamp(page + 1, 1, numPages);
+    setPage(next);
+    scrollToPage(next, true);
   };
 
-  const handleFileUpload = (e) => {
+  const handleTogglePdf = () => {
+    setPdfOff((prev) => {
+      const next = !prev;
+      if (!next && pdfBytesRef.current) {
+        requestAnimationFrame(() => renderPdf(pdfBytesRef.current, { targetPage: pageRef.current }));
+      }
+      return next;
+    });
+  };
+
+  const handleOpenFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (evt) => {
       const content = evt.target?.result;
       if (typeof content === 'string') {
-        setInput(content);
-        setCompileError(null);
-        const detected = detectDocumentMode(content);
-        setDocType(detected);
-        if (detected === 'exam' || detected === 'a4') {
-          setPreviewTab('pdf');
-        }
-        addToast(`📂 Đã tải nội dung file ${file.name} (${content.length.toLocaleString()} ký tự)`, 'success');
+        const nextName = file.name.replace(/\.tex$/i, '') || docName;
+        setSource(content);
+        setDocName(nextName);
+        scheduleSave(content, nextName, engine);
+        if (pdfBytesRef.current) setStale(true);
+        toast(`Đã mở ${file.name}`, 'success');
       }
     };
-    reader.onerror = () => {
-      addToast('Không thể đọc file đã chọn.', 'error');
-    };
     reader.readAsText(file);
-    // Reset file input
     e.target.value = '';
   };
 
-  const handlePrintPdf = () => {
-    if (iframeRef.current) {
-      try {
-        iframeRef.current.contentWindow?.focus();
-        iframeRef.current.contentWindow?.print();
-        return;
-      } catch {
-        /* fallback to open */
-      }
-    }
-    if (result?.downloads?.pdf) {
-      const win = window.open(result.downloads.pdf, '_blank');
-      win?.focus();
-    }
-  };
-
-  const saveDraft = () => {
-    try {
-      localStorage.setItem('tools-all-tex-draft', input);
-      addToast('💾 Đã lưu bản nháp trên trình duyệt', 'success');
-    } catch {
-      addToast('Không lưu được bản nháp trên trình duyệt.', 'error');
-    }
-  };
-
-  const handleZoomIn = () => {
-    setZoom(prev => {
-      const next = ZOOM_LEVELS.find(lvl => lvl > prev);
-      return next || Math.min(500, prev + 25);
-    });
-  };
-
-  const handleZoomOut = () => {
-    setZoom(prev => {
-      const reversed = [...ZOOM_LEVELS].reverse();
-      const next = reversed.find(lvl => lvl < prev);
-      return next || Math.max(25, prev - 25);
-    });
-  };
-
-  const handleResetZoom = () => setZoom(100);
-
-  const handleWheelZoom = (e) => {
-    if (e.ctrlKey || e.metaKey) {
+  const handleCodeKeyDown = (e) => {
+    if (e.key === 'Tab') {
       e.preventDefault();
-      if (e.deltaY < 0) handleZoomIn();
-      else handleZoomOut();
+      insertAtCursor('  ');
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const el = codeRef.current;
+      if (!el) return;
+      const pos = el.selectionStart;
+      const lineStart = el.value.lastIndexOf('\n', pos - 1) + 1;
+      const indent = /^[ \t]*/.exec(el.value.slice(lineStart, pos))?.[0] || '';
+      e.preventDefault();
+      insertAtCursor(`\n${indent}`);
     }
   };
 
-  const sanitizedSvg = svgText
-    ? DOMPurify.sanitize(svgText, {
-      USE_PROFILES: { svg: true, svgFilters: true },
-      ADD_TAGS: ['style', 'use'],
-      ADD_ATTR: ['xlink:href'],
-    })
-    : null;
+  const problemRows = useMemo(() => {
+    return [
+      ...errors.map((e) => ({
+        kind: 'error',
+        file: e.file || 'TeX',
+        line: e.line || 0,
+        message: e.message || '',
+      })),
+      ...warnings.map((w) =>
+        typeof w === 'string'
+          ? { kind: 'warn', file: 'Cảnh báo', line: 0, message: w }
+          : { kind: 'warn', file: w.file || 'Cảnh báo', line: w.line || 0, message: w.message || '' },
+      ),
+    ];
+  }, [errors, warnings]);
 
   return (
-    <main className="main-content">
-      <div className="tool-page tikz-page tex-page-container">
-        <div className="tool-header">
-          <div className="tool-header-icon tikz-header-icon">TeX</div>
-          <h1>TeX <span className="gradient-text">→ PDF Chuẩn A4 & Ảnh</span></h1>
-          <p>
-            Biên dịch mã LaTeX và đề thi trắc nghiệm Toán sang tài liệu <strong>PDF chuẩn A4 (in ấn theo cấu trúc đề thi Tốt nghiệp THPT 2026)</strong> và ảnh vector sắc nét qua <strong>Kroki TeX Engine</strong>.
-          </p>
+    <div
+      ref={appRef}
+      className={`stex-app${pdfOff ? ' pdf-off' : ''}${dragging ? ' dragging' : ''}`}
+      data-theme={theme}
+      style={{ '--split': String(split) }}
+    >
+      <header className="stex-topbar">
+        <Link className="stex-brand" to="/" title="Về trang chủ Công cụ cho Toán" aria-label="S.TeX — Về trang chủ">
+          <span className="stex-brand-mark">
+            T<sub>E</sub>X
+          </span>
+          <span className="stex-brand-word">
+            S<span className="stex-brand-dot">.</span>TeX
+          </span>
+        </Link>
+
+        <div className="stex-title-wrap">
+          <input
+            className="stex-doc-name"
+            value={docName}
+            onChange={(e) => {
+              setDocName(e.target.value);
+              scheduleSave(source, e.target.value, engine);
+            }}
+            spellCheck="false"
+            aria-label="Tên tài liệu"
+          />
+          <span className="stex-saved">{savedLabel}</span>
         </div>
 
-        {/* Mode Selector */}
-        <section className="tex-type-selector" aria-label="Chọn định dạng tài liệu">
-          <span className="tex-type-label">Định dạng xuất:</span>
-          <button
-            type="button"
-            className={`tex-type-btn ${docType === 'exam' ? 'is-active' : ''}`}
-            onClick={() => {
-              setDocType('exam');
-              setPreviewTab('pdf');
-            }}
-          >
-            🎓 Đề thi TN THPT 2026 (A4)
-          </button>
-          <button
-            type="button"
-            className={`tex-type-btn ${docType === 'a4' ? 'is-active' : ''}`}
-            onClick={() => {
-              setDocType('a4');
-              setPreviewTab('pdf');
-            }}
-          >
-            📄 Tài liệu LaTeX (A4 nhiều trang)
-          </button>
-          <button
-            type="button"
-            className={`tex-type-btn ${docType === 'tikz' ? 'is-active' : ''}`}
-            onClick={() => setDocType('tikz')}
-          >
-            📐 Đồ họa TikZ (Standalone)
-          </button>
-          <span style={{ marginLeft: 'auto', fontSize: '0.8rem', color: '#64748b' }}>
-            {docType === 'tikz' ? 'Kích thước: Tự co giãn theo hình' : 'Khổ A4 (210×297 mm) · Lề chuẩn 2,5 / 2,0 cm'}
-          </span>
-        </section>
-
-        {/* Exam Configuration Panel */}
-        {docType === 'exam' && (
-          <section className="exam-config-panel" aria-label="Cấu hình xuất bản đề thi">
-            <div className="exam-config-header">
-              <div className="exam-config-title">
-                <span>⚙️ Cấu hình xuất bản Đề thi A4 (2026)</span>
-                <span className="exam-badge-a4">✓ Chuẩn Bộ GD&ĐT</span>
-              </div>
-              <div className="exam-mode-chips" role="radiogroup" aria-label="Chế độ xuất bản">
-                <button
-                  type="button"
-                  className={`exam-mode-chip ${examMode === 'student' ? 'is-active' : ''}`}
-                  onClick={() => setExamMode('student')}
-                  title="Ẩn lời giải và đáp án đúng, sẵn sàng in phát cho học sinh làm bài"
-                >
-                  📄 Đề thi học sinh (Ẩn lời giải)
-                </button>
-                <button
-                  type="button"
-                  className={`exam-mode-chip ${examMode === 'solution' ? 'is-active' : ''}`}
-                  onClick={() => setExamMode('solution')}
-                  title="Hiển thị phương án đúng và chi tiết lời giải \loigiai, kèm bảng đáp án"
-                >
-                  📖 Đề thi kèm lời giải chi tiết
-                </button>
-                <button
-                  type="button"
-                  className={`exam-mode-chip ${examMode === 'student_with_answers' ? 'is-active' : ''}`}
-                  onClick={() => setExamMode('student_with_answers')}
-                  title="Đề thi học sinh kèm Bảng đáp án tham khảo ở cuối đề"
-                >
-                  🔑 Đề thi + Bảng đáp án
-                </button>
-              </div>
-            </div>
-
-            <div className="exam-fields-grid">
-              <div className="exam-field-group">
-                <label>Mã đề thi</label>
-                <input
-                  type="text"
-                  className="exam-field-input"
-                  value={examCode}
-                  onChange={e => setExamCode(e.target.value)}
-                  placeholder="101"
-                />
-              </div>
-              <div className="exam-field-group">
-                <label>Đơn vị / Sở / Trường</label>
-                <input
-                  type="text"
-                  className="exam-field-input"
-                  value={examOrg}
-                  onChange={e => setExamOrg(e.target.value)}
-                  placeholder="BỘ GIÁO DỤC VÀ ĐÀO TẠO"
-                />
-              </div>
-              <div className="exam-field-group">
-                <label>Kỳ thi</label>
-                <input
-                  type="text"
-                  className="exam-field-input"
-                  value={examTitle}
-                  onChange={e => setExamTitle(e.target.value)}
-                  placeholder="KỲ THI TỐT NGHIỆP TRUNG HỌC PHỔ THÔNG NĂM 2026"
-                />
-              </div>
-              <div className="exam-field-group">
-                <label>Môn thi / Bài thi</label>
-                <input
-                  type="text"
-                  className="exam-field-input"
-                  value={examSubject}
-                  onChange={e => setExamSubject(e.target.value)}
-                  placeholder="Bài thi: TOÁN"
-                />
-              </div>
-              <div className="exam-field-group">
-                <label>Thời gian làm bài</label>
-                <input
-                  type="text"
-                  className="exam-field-input"
-                  value={examTime}
-                  onChange={e => setExamTime(e.target.value)}
-                  placeholder="90 phút"
-                />
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Quick templates */}
-        <section className="tikz-templates" aria-label="Mẫu TeX và TikZ có sẵn">
-          <span className="tikz-templates-label">Mẫu nhanh:</span>
-          {TEMPLATES.map(template => (
-            <button
-              key={template.id}
-              type="button"
-              className="tool-btn tikz-template-btn"
-              onClick={() => loadTemplate(template)}
-              title={template.label}
-            >
-              {template.label}
-            </button>
-          ))}
-        </section>
-
-        <div className="tikz-workspace">
-          {/* Left panel: Code Editor */}
-          <section className="glass-panel tikz-code-panel">
-            <div className="tikz-panel-heading">
-              <div>
-                <strong>Mã nguồn LaTeX / Đề thi TeX</strong>
-                <span>{input.length.toLocaleString()} ký tự</span>
-              </div>
-              <div className="tikz-heading-actions">
-                <input
-                  type="file"
-                  accept=".tex,.txt"
-                  ref={fileInputRef}
-                  style={{ display: 'none' }}
-                  onChange={handleFileUpload}
-                />
-                <button
-                  type="button"
-                  className="tool-btn tex-upload-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Mở trực tiếp file đề .tex từ máy tính (ví dụ file T.Do.tex)"
-                >
-                  📂 Mở file .tex
-                </button>
-                <button type="button" className="tool-btn" onClick={saveDraft} title="Lưu bản nháp">
-                  💾 Lưu mã
-                </button>
-              </div>
-            </div>
-
-            <textarea
-              className="tikz-textarea"
-              value={input}
-              disabled={loading}
-              onChange={event => {
-                setInput(event.target.value);
+        <div className="stex-top-actions">
+          <label className="stex-engine">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M4 12h10M4 17h7" />
+            </svg>
+            <select
+              value={engine}
+              onChange={(e) => {
+                setEngine(e.target.value);
+                scheduleSave(source, docName, e.target.value);
+                if (pdfBytesRef.current) setStale(true);
               }}
-              spellCheck="false"
-              placeholder="Dán mã LaTeX/TikZ hoặc đề thi \begin{ex} ... \end{ex} tại đây..."
+              aria-label="Trình biên dịch"
+            >
+              <option value="pdflatex">pdfLaTeX</option>
+              <option value="xelatex" disabled={!serverState.xelatex}>
+                {serverState.xelatex ? 'XeLaTeX' : 'XeLaTeX (chưa có)'}
+              </option>
+            </select>
+          </label>
+
+          <button
+            className={`stex-btn primary${busy ? ' busy' : ''}`}
+            type="button"
+            disabled={busy}
+            onClick={() => compile()}
+            title="Biên dịch (Ctrl+Enter)"
+          >
+            <span className="stex-spinner" aria-hidden="true" />
+            <svg className="stex-play" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5.5v13l11-6.5z" />
+            </svg>
+            <span>{busy ? 'Đang biên dịch…' : 'Biên dịch'}</span>
+            <kbd>Ctrl ↵</kbd>
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".tex,.txt"
+            style={{ display: 'none' }}
+            onChange={handleOpenFile}
+          />
+          <button
+            className="stex-icon-btn"
+            type="button"
+            title="Mở file .tex từ máy tính"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+            </svg>
+          </button>
+
+          <button
+            className="stex-icon-btn"
+            type="button"
+            title="Tải PDF (Ctrl+S)"
+            disabled={!hasPdf}
+            onClick={downloadPdf}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4v10m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
+            </svg>
+          </button>
+
+          <button
+            className="stex-icon-btn"
+            type="button"
+            title="Ẩn/hiện bản xem trước"
+            onClick={handleTogglePdf}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+              <circle cx="12" cy="12" r="2.6" />
+            </svg>
+          </button>
+
+          <button
+            className="stex-icon-btn"
+            type="button"
+            title="Đổi giao diện sáng/tối"
+            onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+          >
+            <svg className="stex-icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+            </svg>
+            <svg className="stex-icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main className="stex-work" ref={workRef}>
+        <aside className="stex-sidebar" ref={sidebarRef}>
+          <div className="stex-side-head">
+            <span>Tệp</span>
+          </div>
+          <ul className="stex-filelist">
+            <li className="stex-file active">
+              <span className="stex-file-badge">T</span>
+              <span className="stex-file-name">main.tex</span>
+              <span className={`stex-file-dot${dirty ? ' on' : ''}`} />
+            </li>
+          </ul>
+
+          <div className="stex-side-head">
+            <span>Thống kê</span>
+          </div>
+          <dl className="stex-stats">
+            <div>
+              <dt>Dòng</dt>
+              <dd>{linesCount}</dd>
+            </div>
+            <div>
+              <dt>Ký tự</dt>
+              <dd>{source.length.toLocaleString('vi-VN')}</dd>
+            </div>
+            <div>
+              <dt>Câu hỏi</dt>
+              <dd>{exCount}</dd>
+            </div>
+          </dl>
+
+          <div className="stex-side-head">
+            <span>Phím tắt</span>
+          </div>
+          <ul className="stex-shortcuts">
+            <li>
+              <kbd>Ctrl</kbd>
+              <kbd>↵</kbd>
+              <span>Biên dịch</span>
+            </li>
+            <li>
+              <kbd>Ctrl</kbd>
+              <kbd>S</kbd>
+              <span>Tải PDF</span>
+            </li>
+            <li>
+              <kbd>Tab</kbd>
+              <span>Thụt lề</span>
+            </li>
+          </ul>
+
+          <div className="stex-side-foot">
+            <span
+              className={`stex-conn-dot${serverState.ok === true ? ' ok' : serverState.ok === false ? ' bad' : ''}`}
             />
+            <span title={serverState.text}>{serverState.text}</span>
+          </div>
+        </aside>
 
-            <div className="tikz-compile-bar">
-              {docType === 'tikz' ? (
-                <label>DPI PNG:
-                  <select value={dpi} onChange={e => setDpi(Number(e.target.value))}>
-                    <option value="120">120 DPI</option>
-                    <option value="180">180 DPI (chuẩn)</option>
-                    <option value="240">240 DPI</option>
-                    <option value="300">300 DPI (sắc nét)</option>
-                  </select>
-                </label>
-              ) : (
-                <span className="exam-badge-a4">
-                  {docType === 'exam'
-                    ? 'Khổ A4 (210×297 mm) · Lề chuẩn: Trái 2,5cm · Phải 2,0cm · Trên/Dưới 2,2cm'
-                    : 'Khổ A4 nhiều trang · Lề chuẩn: Trái 2,5cm · Phải 2,0cm · Trên/Dưới 2,5cm'}
-                </span>
-              )}
+        <section className="stex-editor-pane">
+          <div className="stex-tabs">
+            <div className="stex-tab active">
+              <span className="stex-file-badge">T</span> main.tex
+            </div>
+            <div className="stex-tab-spacer" />
+            <button
+              className="stex-ghost-btn"
+              type="button"
+              title="Xem lỗi và nhật ký TeX"
+              onClick={() => {
+                if (logOpen) setLogOpen(false);
+                else {
+                  setLogOpen(true);
+                  setLogView('problems');
+                }
+              }}
+            >
+              Nhật ký
+              <span className="stex-badge" hidden={!errors.length}>
+                {errors.length}
+              </span>
+            </button>
+          </div>
 
+          <div className="stex-editor-body">
+            <div className="stex-gutter" aria-hidden="true">
+              <div className="stex-gutter-inner" ref={gutterInnerRef}>
+                {Array.from({ length: linesCount }, (_, i) => (
+                  <div key={i + 1}>{i + 1}</div>
+                ))}
+              </div>
+            </div>
+            <div className="stex-code-area">
+              <pre ref={highlightRef} className="stex-highlight" aria-hidden="true">
+                <code dangerouslySetInnerHTML={{ __html: highlightedHtml }} />
+              </pre>
+              <textarea
+                ref={codeRef}
+                className="stex-code"
+                value={source}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSource(next);
+                  updateCursor();
+                  scheduleSave(next, docName, engine);
+                  if (pdfBytesRef.current) setStale(true);
+                }}
+                onScroll={syncScroll}
+                onClick={updateCursor}
+                onKeyUp={updateCursor}
+                onSelect={updateCursor}
+                onKeyDown={handleCodeKeyDown}
+                spellCheck="false"
+                wrap="off"
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
+                aria-label="Mã LaTeX"
+              />
+            </div>
+          </div>
+
+          <div className="stex-log-panel" hidden={!logOpen}>
+            <div className="stex-log-head">
+              <div className="stex-log-tabs">
+                <button
+                  className={`stex-log-tab${logView === 'problems' ? ' active' : ''}`}
+                  type="button"
+                  onClick={() => setLogView('problems')}
+                >
+                  Vấn đề
+                </button>
+                <button
+                  className={`stex-log-tab${logView === 'raw' ? ' active' : ''}`}
+                  type="button"
+                  onClick={() => setLogView('raw')}
+                >
+                  Nhật ký TeX
+                </button>
+              </div>
               <button
+                className="stex-icon-btn small"
                 type="button"
-                className="btn btn-primary tex-primary-compile"
-                onClick={handleManualCompile}
-                disabled={loading || !input.trim()}
+                title="Đóng"
+                onClick={() => setLogOpen(false)}
               >
-                {loading ? (
-                  <><span className="spinner" /> Đang tạo PDF A4...</>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+            <div className="stex-log-body">
+              <div className="stex-problem-list" hidden={logView !== 'problems'}>
+                {problemRows.length === 0 ? (
+                  <div className="stex-problem-empty">Không có lỗi hay cảnh báo.</div>
                 ) : (
-                  docType === 'exam'
-                    ? '▶ Xuất bản PDF Đề thi A4'
-                    : docType === 'a4'
-                      ? '▶ Xuất PDF A4 nhiều trang'
-                      : '▶ Biên dịch ngay'
+                  problemRows.map((row, idx) => (
+                    <button
+                      key={`${row.file}-${row.line}-${idx}`}
+                      type="button"
+                      className={`stex-problem ${row.kind}`}
+                      style={row.kind === 'error' && row.line ? undefined : { cursor: 'default' }}
+                      title={row.kind === 'error' && row.line ? `Tới dòng ${row.line}` : undefined}
+                      onClick={() => {
+                        if (row.kind === 'error' && row.line) gotoLine(row.line);
+                      }}
+                    >
+                      <span className="stex-problem-loc">
+                        {row.line ? `${row.file}:${row.line}` : row.file}
+                      </span>
+                      <span className="stex-problem-msg">{row.message}</span>
+                    </button>
+                  ))
                 )}
+              </div>
+              <pre className="stex-raw-log" hidden={logView !== 'raw'}>
+                {rawLog || 'Chưa có nhật ký.'}
+              </pre>
+            </div>
+          </div>
+
+          <div className="stex-statusbar">
+            <span>
+              Dòng {cursor.line}, Cột {cursor.col}
+            </span>
+            <span className="stex-status-problems" hidden={!errors.length}>
+              {errors.length ? `${errors.length} lỗi` : ''}
+            </span>
+            <span className="stex-grow" />
+            <span style={{ color: errors.length ? 'var(--danger)' : 'var(--text-faint)' }}>
+              {compileMs != null ? `${(compileMs / 1000).toFixed(1).replace('.', ',')} s` : ''}
+            </span>
+            <span>UTF-8</span>
+            <span>LaTeX</span>
+            <span>{engine === 'xelatex' ? 'XeLaTeX' : 'pdfLaTeX'}</span>
+          </div>
+        </section>
+
+        <div
+          ref={splitterRef}
+          className="stex-splitter"
+          title="Kéo để đổi độ rộng"
+          onPointerDown={(e) => {
+            setDragging(true);
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }}
+        />
+
+        <section className="stex-pdf-pane">
+          <div className="stex-pdf-bar">
+            <div className="stex-pdf-group">
+              <button
+                className="stex-icon-btn small"
+                type="button"
+                title="Trang trước"
+                onClick={handlePrevPage}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m14.5 6-6 6 6 6" />
+                </svg>
+              </button>
+              <span className="stex-page-info">
+                {fallbackMode ? 'PDF' : numPages ? `${page} / ${numPages}` : '– / –'}
+              </span>
+              <button
+                className="stex-icon-btn small"
+                type="button"
+                title="Trang sau"
+                onClick={handleNextPage}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9.5 6 6 6-6 6" />
+                </svg>
               </button>
             </div>
 
-            {compileError && (
-              <div className="tikz-error-banner" role="alert">
-                <strong>⚠️ Lỗi biên dịch:</strong> {compileError}
-              </div>
-            )}
+            <span className="stex-vsep" />
 
-            <div className="alert alert-info tikz-privacy">
-              <span>⚡</span>
-              <span>
-                {docType === 'exam'
-                  ? 'Chế độ Đề thi A4: Tự động chia nhiều trang A4 căn lề chuẩn (2,5 / 2,0 / 2,2 cm), hỗ trợ 3 phần Bộ GD&ĐT 2026, tiếng Việt UTF-8, tkz-tab, tkz-euclide và pgfplots.'
-                  : docType === 'a4'
-                    ? 'Chế độ Tài liệu LaTeX A4: Tự động ngắt nhiều trang khổ A4 chuẩn lề in ấn (trái 2,5 cm, phải 2,0 cm, trên/dưới 2,5 cm) kèm đánh số trang, tiếng Việt UTF-8 và hình TikZ.'
-                    : 'Chế độ Đồ họa TikZ (Standalone): Xuất ảnh vector SVG, PNG sắc nét và PDF co sát kích thước hình, hỗ trợ tkz-tab, tkz-euclide, pgfplots.'}
-              </span>
-            </div>
-          </section>
-
-          {/* Right panel: Preview & Downloads */}
-          <section className="glass-panel tikz-preview-panel">
-            <div className="tikz-panel-heading">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <strong>Xem trước</strong>
-                {result && (
-                  <div className="tex-preview-mode-switch" style={{ display: 'inline-flex', gap: '4px' }}>
-                    <button
-                      type="button"
-                      className="tool-btn"
-                      style={previewTab === 'pdf' ? { background: '#7c3aed', color: '#fff', borderColor: '#7c3aed', fontWeight: 700 } : {}}
-                      onClick={() => setPreviewTab('pdf')}
-                    >
-                      📄 Tài liệu PDF
-                    </button>
-                    {(sanitizedSvg || result.downloads.svg) && (
-                      <button
-                        type="button"
-                        className="tool-btn"
-                        style={previewTab === 'image' ? { background: '#7c3aed', color: '#fff', borderColor: '#7c3aed', fontWeight: 700 } : {}}
-                        onClick={() => setPreviewTab('image')}
-                      >
-                        🖼 Ảnh (SVG)
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                {compileStatus === 'rendering' ? (
-                  <span className="tikz-engine-badge is-loading">⚡ Đang tạo PDF A4...</span>
-                ) : compileStatus === 'error' ? (
-                  <span className="tikz-engine-badge is-error">⚠️ Có lỗi cú pháp</span>
-                ) : result ? (
-                  <span className="tikz-engine-badge">
-                    ✓ PDF A4 {pageCount ? `(${pageCount} trang)` : 'sẵn sàng'}
-                  </span>
-                ) : (
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Chưa có kết quả</span>
-                )}
-
-                {result && previewTab === 'image' && (
-                  <div className="tikz-zoom-toolbar" aria-label="Công cụ phóng to ảnh">
-                    <button type="button" className="tool-btn tikz-zoom-btn" onClick={handleZoomOut} title="Thu nhỏ (−)">−</button>
-                    <button type="button" className="tool-btn tikz-zoom-btn tikz-zoom-reset" onClick={handleResetZoom} title="Nhấn để đặt lại 100%">{zoom}%</button>
-                    <button type="button" className="tool-btn tikz-zoom-btn" onClick={handleZoomIn} title="Phóng to giữ nét (+)">+</button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Preview content */}
-            {previewTab === 'pdf' ? (
-              <div className="tex-pdf-preview" aria-busy={loading}>
-                {result?.downloads?.pdf || result?.pdf_preview_url ? (
-                  <iframe
-                    ref={iframeRef}
-                    className="tex-pdf-fullframe"
-                    title="Xem trước PDF Đề thi"
-                    src={result.downloads.pdf || result.pdf_preview_url}
-                  />
-                ) : (
-                  <div className="tikz-empty" style={{ minHeight: '430px' }}>
-                    <span>📄</span>
-                    <p>{loading ? 'Đang tạo tài liệu PDF A4, vui lòng chờ trong giây lát...' : 'Nhấn “Xuất bản PDF Đề thi A4” để xem trước và tải file PDF'}</p>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div
-                className={`tikz-canvas ${result ? 'has-result' : ''}`}
-                onWheel={handleWheelZoom}
-                title={result ? 'Giữ phím Ctrl và cuộn chuột để phóng to/thu nhỏ' : ''}
+            <div className="stex-pdf-group">
+              <button
+                className="stex-icon-btn small"
+                type="button"
+                title="Thu nhỏ"
+                onClick={() => zoomBy(1 / 1.15)}
               >
-                {result ? (
-                  <div
-                    className="tikz-zoom-container"
-                    style={{
-                      transform: `scale(${zoom / 100})`,
-                      transformOrigin: 'center center',
-                    }}
-                  >
-                    {sanitizedSvg ? (
-                      <div
-                        className="tikz-svg-render"
-                        dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
-                      />
-                    ) : (
-                      <img
-                        src={result.downloads.svg || result.preview_url}
-                        alt="Kết quả ảnh TikZ"
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <div className="tikz-empty">
-                    <span>△</span>
-                    <p>Nhấn “Biên dịch ngay” để vẽ ảnh và tạo PDF</p>
-                  </div>
-                )}
-              </div>
-            )}
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 12h12" />
+                </svg>
+              </button>
+              <span className="stex-zoom-info">
+                {fallbackMode ? 'Trình duyệt' : zoom === 1 ? 'Vừa khung' : `${Math.round(zoom * 100)}%`}
+              </span>
+              <button
+                className="stex-icon-btn small"
+                type="button"
+                title="Phóng to"
+                onClick={() => zoomBy(1.15)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 6v12M6 12h12" />
+                </svg>
+              </button>
+              <button
+                className="stex-icon-btn small"
+                type="button"
+                title="Vừa chiều rộng"
+                onClick={fitWidth}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3" />
+                </svg>
+              </button>
+            </div>
 
-            {/* Download Buttons */}
-            {result && (
-              <div className="tex-actions-bar">
-                {result.downloads.pdf && (
-                  <a
-                    className="btn btn-success"
-                    href={result.downloads.pdf}
-                    download={`de-thi-${examCode || 'toan'}-a4.pdf`}
-                    title="Tải tài liệu PDF chuẩn A4 để in ấn"
-                  >
-                    ⬇ Tải PDF A4 (.pdf)
-                  </a>
-                )}
-                {result.downloads.pdf && (
-                  <button
-                    type="button"
-                    className="btn btn-print"
-                    onClick={handlePrintPdf}
-                    title="In trực tiếp tài liệu PDF ra giấy A4"
-                  >
-                    🖨 In ngay (A4)
-                  </button>
-                )}
-                {result.downloads.tex && (
-                  <a
-                    className="btn btn-secondary"
-                    href={result.downloads.tex}
-                    download={`de-thi-${examCode || 'toan'}.tex`}
-                    title="Tải mã nguồn TeX hoàn chỉnh"
-                  >
-                    Tải TeX A4
-                  </a>
-                )}
-                {result.downloads.svg && (
-                  <a
-                    className="btn btn-primary tikz-download-svg"
-                    href={result.downloads.svg}
-                    download="diagram.svg"
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Tải ảnh vector SVG"
-                  >
-                    ★ Tải SVG
-                  </a>
-                )}
-                {result.downloads.png && (
-                  <a
-                    className="btn btn-secondary"
-                    href={result.downloads.png}
-                    download="diagram.png"
-                    title="Tải ảnh PNG"
-                  >
-                    Tải PNG
-                  </a>
-                )}
+            <span className="stex-grow" />
+            <span className="stex-stale" hidden={!(stale && hasPdf)}>
+              Bản xem trước cũ
+            </span>
+            <button
+              className="stex-icon-btn small"
+              type="button"
+              title="Biên dịch lại"
+              onClick={() => compile()}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2.6 6M20 5v6h-6" />
+              </svg>
+            </button>
+            <button
+              className="stex-icon-btn small"
+              type="button"
+              title="Tải PDF"
+              disabled={!hasPdf}
+              onClick={downloadPdf}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v10m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="stex-pdf-scroll" ref={pdfScrollRef}>
+            <div className="stex-pdf-pages" ref={pdfPagesRef} />
+            <div className="stex-pdf-empty" hidden={hasPdf}>
+              <div className="stex-empty-art">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 3h8l4 4v14H6z" />
+                  <path d="M14 3v5h5M9 12h6M9 16h6" />
+                </svg>
               </div>
-            )}
-          </section>
-        </div>
+              <h2>{busy ? 'Đang biên dịch…' : 'Chưa có bản xem trước'}</h2>
+              <p>
+                {busy ? (
+                  'TeX đang tạo PDF từ mã của bạn.'
+                ) : (
+                  <>
+                    Bấm <b>Biên dịch</b> để tạo PDF từ mã LaTeX.
+                  </>
+                )}
+              </p>
+              <button
+                className="stex-btn primary"
+                type="button"
+                hidden={busy}
+                onClick={() => compile()}
+              >
+                Biên dịch ngay
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="stex-pdf-alert"
+            hidden={!alertText}
+            onClick={(e) => {
+              if (e.target.closest('button')) return;
+              setLogOpen(true);
+              setLogView('problems');
+            }}
+          >
+            <span className="stex-alert-icon">!</span>
+            <span className="stex-alert-text">{alertText}</span>
+            <button
+              className="stex-link-btn"
+              type="button"
+              onClick={() => {
+                setLogOpen(true);
+                setLogView('problems');
+              }}
+            >
+              Xem chi tiết
+            </button>
+          </div>
+        </section>
+      </main>
+
+      <div className="stex-toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`stex-toast ${t.kind}`}>
+            {t.message}
+          </div>
+        ))}
       </div>
-      <ToastContainer toasts={toasts} />
-    </main>
+    </div>
   );
 }
