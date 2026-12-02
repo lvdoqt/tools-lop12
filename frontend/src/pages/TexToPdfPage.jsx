@@ -538,26 +538,33 @@ export default function TexToPdfPage() {
   // ───────────────────────── Server Check & Compile ─────────────────────────
 
   const checkServer = useCallback(async () => {
-    // 1. Check FastAPI backend /api/stex/status
-    try {
-      const res = await fetch(`${API_BASE}/stex/status`);
-      if (res.ok) {
-        const s = await res.json();
-        if (s.app === 'sang-tex' && (s.pdflatex || s.xelatex)) {
-          const dist = s.dist === 'miktex' ? 'MiKTeX' : s.dist === 'texlive' ? 'TeX Live' : 'TeX';
-          serverModeRef.current = 'backend';
-          setServerState({
-            ok: true,
-            text: `${dist}${s.exTest ? ` · ex_test ${s.exTest}` : ''}`,
-            mode: 'backend',
-            xelatex: Boolean(s.xelatex),
-          });
-          if (!s.xelatex && engineRef.current === 'xelatex') setEngine('pdflatex');
-          return { mode: 'backend', status: s };
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    const hasCustomApiBase = Boolean(import.meta.env?.VITE_API_BASE_URL);
+
+    // 1. Check FastAPI backend /api/stex/status (only on localhost or when VITE_API_BASE_URL is configured)
+    if (isLocalHost || hasCustomApiBase) {
+      try {
+        const res = await fetch(`${API_BASE}/stex/status`);
+        if (res.ok) {
+          const s = await res.json();
+          if (s.app === 'sang-tex' && (s.pdflatex || s.xelatex)) {
+            const dist = s.dist === 'miktex' ? 'MiKTeX' : s.dist === 'texlive' ? 'TeX Live' : 'TeX';
+            serverModeRef.current = 'backend';
+            setServerState({
+              ok: true,
+              text: `${dist}${s.exTest ? ` · ex_test ${s.exTest}` : ''}`,
+              mode: 'backend',
+              xelatex: Boolean(s.xelatex),
+            });
+            if (!s.xelatex && engineRef.current === 'xelatex') setEngine('pdflatex');
+            return { mode: 'backend', status: s };
+          }
         }
+      } catch {
+        /* backend unreachable or no local TeX */
       }
-    } catch {
-      /* backend unreachable or no local TeX */
     }
 
     // 2. Check S.TeX local helper on 127.0.0.1:5178

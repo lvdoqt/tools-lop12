@@ -594,6 +594,17 @@ export function buildKrokiDocument(source, options = {}) {
     // Remove unsupported vietnamese packages/options in Kroki TeXLive
     doc = doc.replace(/\\usepackage\s*(?:\[[^\]]*\])?\s*\{\s*(?:vietnam|vntex)\s*\}/g, '');
     doc = doc.replace(/\\usepackage\s*\[\s*vietnamese\s*\]\s*\{\s*babel\s*\}/g, '');
+    // Strip custom local Vietnamese exam packages (ex_test, sangtex, sangtoan) that Kroki TeXLive lacks
+    const exTestMatch = doc.match(/\\usepackage\s*(?:\[([^\]]*)\])?\s*\{\s*ex_test\s*\}/);
+    const hasExTestPkg = Boolean(exTestMatch);
+    const exTestOpts = (exTestMatch?.[1] || '').toLowerCase();
+    const exTestHideSolutions = hasExTestPkg && /\bdethi\b/.test(exTestOpts) && !/\bloigiai\b/.test(exTestOpts);
+    doc = doc.replace(/\\usepackage\s*(?:\[[^\]]*\])?\s*\{\s*(?:ex_test|sangtex|sangtoan)\s*\}/g, '');
+    if (hasExTestPkg) {
+      doc = doc
+        .replace(/\\Opensolutionfile\{[^}]*\}(?:\[[^\]]*\])?/g, '')
+        .replace(/\\Closesolutionfile\{[^}]*\}/g, '');
+    }
     // Cap pgfplots compat
     doc = doc.replace(/(\\pgfplotsset\s*\{\s*compat\s*=\s*)([2-9]\.\d+|1\.(?:19|\d{3,}))(\s*\})/g, '$11.18$3');
 
@@ -626,8 +637,11 @@ export function buildKrokiDocument(source, options = {}) {
       }
       injections += VIETNAMESE_DECLS + '\n';
     }
-    if (/\\begin\{ex\}|\\choice|\\loigiai|\\immini|\\heva|\\hoac/.test(doc) && !doc.includes('\\newenvironment{ex}')) {
+    if ((hasExTestPkg || /\\begin\{ex\}|\\choice|\\loigiai|\\immini|\\heva|\\hoac/.test(doc)) && !doc.includes('\\newenvironment{ex}')) {
       injections += EX_ENVIRONMENT_DECLS + '\n';
+      if (exTestHideSolutions) {
+        injections += '\\renewcommand{\\loigiai}[1]{}\n\\renewcommand{\\True}{}\n';
+      }
     }
 
     // For non-standalone A4 documents without geometry, apply standard A4 margins
