@@ -6,12 +6,16 @@
 export const KROKI_TIKZ_ENDPOINT = 'https://kroki.io/tikz';
 
 export const VIETNAMESE_DECLS = `
-% Tone helpers for T1 encoding
-\\providecommand{\\vnh}[1]{\\v{#1}}
-\\providecommand{\\vno}{o\\kern-0.12em\\raisebox{0.55ex}{\\fontsize{4}{4}\\selectfont '}\\kern0.08em}
-\\providecommand{\\vnO}{O\\kern-0.14em\\raisebox{0.85ex}{\\fontsize{4}{4}\\selectfont '}\\kern0.08em}
-\\providecommand{\\vnu}{u\\kern-0.12em\\raisebox{0.55ex}{\\fontsize{4}{4}\\selectfont '}\\kern0.08em}
-\\providecommand{\\vnU}{U\\kern-0.14em\\raisebox{0.85ex}{\\fontsize{4}{4}\\selectfont '}\\kern0.08em}
+% Tone helpers for T1 encoding (crisp hook-above via trimclip & Vietnamese horn)
+\\makeatletter
+\\@ifpackageloaded{graphicx}{}{\\usepackage{graphicx}}
+\\@ifpackageloaded{trimclip}{}{\\usepackage{trimclip}}
+\\makeatother
+\\providecommand{\\vnh}[1]{\\leavevmode\\vbox{\\offinterlineskip\\ialign{\\hfil##\\hfil\\cr\\clipbox{0pt 0.28\\height{} 0pt 0pt}{\\scalebox{0.58}[0.55]{?}}\\cr\\noalign{\\kern0.12ex}#1\\cr}}}
+\\providecommand{\\vno}{o\\kern-0.08em\\raisebox{0.58ex}{\\scalebox{0.7}[0.75]{,}}\\kern-0.02em}
+\\providecommand{\\vnO}{O\\kern-0.10em\\raisebox{0.92ex}{\\scalebox{0.75}[0.8]{,}}\\kern-0.02em}
+\\providecommand{\\vnu}{u\\kern-0.08em\\raisebox{0.58ex}{\\scalebox{0.7}[0.75]{,}}\\kern-0.02em}
+\\providecommand{\\vnU}{U\\kern-0.10em\\raisebox{0.92ex}{\\scalebox{0.75}[0.8]{,}}\\kern-0.02em}
 
 % D stroke
 \\DeclareUnicodeCharacter{0110}{\\DJ}
@@ -122,8 +126,8 @@ export const VIETNAMESE_DECLS = `
 \\DeclareUnicodeCharacter{1ED8}{\\d{\\^{O}}}
 
 % O horn (Ơ)
-\\DeclareUnicodeCharacter{01A1}{\\vno}
-\\DeclareUnicodeCharacter{01A0}{\\vnO}
+\\DeclareUnicodeCharacter{01A1}{{\\vno}}
+\\DeclareUnicodeCharacter{01A0}{{\\vnO}}
 \\DeclareUnicodeCharacter{1EDB}{\\'{\\vno}}
 \\DeclareUnicodeCharacter{1EDA}{\\'{\\vnO}}
 \\DeclareUnicodeCharacter{1EDD}{\\\x60{\\vno}}
@@ -148,8 +152,8 @@ export const VIETNAMESE_DECLS = `
 \\DeclareUnicodeCharacter{1EE4}{\\d{U}}
 
 % U horn (Ư)
-\\DeclareUnicodeCharacter{01B0}{\\vnu}
-\\DeclareUnicodeCharacter{01AF}{\\vnU}
+\\DeclareUnicodeCharacter{01B0}{{\\vnu}}
+\\DeclareUnicodeCharacter{01AF}{{\\vnU}}
 \\DeclareUnicodeCharacter{1EE9}{\\'{\\vnu}}
 \\DeclareUnicodeCharacter{1EE8}{\\'{\\vnU}}
 \\DeclareUnicodeCharacter{1EEB}{\\\x60{\\vnu}}
@@ -688,7 +692,7 @@ export function buildKrokiDocument(source, options = {}) {
           /\ba4paper\b/.test(opts) ? m : `\\usepackage[a4paper,${opts}]{geometry}`
         ));
       }
-      injections += '\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}\n\\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}\n\\makeatother\n';
+      injections += '\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{\\leavevmode\\box\\sa@box}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}\n\\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}\n\\makeatother\n';
     }
 
     if (injections) {
@@ -750,7 +754,7 @@ export function buildKrokiDocument(source, options = {}) {
 \\usepackage{mathptmx}
 \\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.5cm,right=2.0cm,headheight=15pt,headsep=0.6cm,footskip=0.9cm,includeheadfoot]{geometry}
 \\makeatletter
-\\AtBeginDocument{\\def\\sa@handlebox{}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}
+\\AtBeginDocument{\\def\\sa@handlebox{\\leavevmode\\box\\sa@box}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}
 \\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}
 \\makeatother
 \\usepackage{amsmath,amssymb}
@@ -798,7 +802,7 @@ ${answerTableTex}
 \\usepackage{mathptmx}
 \\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.0cm,headheight=14pt,footskip=1.0cm,includeheadfoot]{geometry}
 \\makeatletter
-\\AtBeginDocument{\\def\\sa@handlebox{}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}
+\\AtBeginDocument{\\def\\sa@handlebox{\\leavevmode\\box\\sa@box}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}
 \\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}
 \\makeatother
 \\usepackage{amsmath,amssymb,amsthm}
