@@ -175,7 +175,8 @@ export const VIETNAMESE_DECLS = `
 `;
 
 export const EX_ENVIRONMENT_DECLS = `
-% ex_test and exam package compatibility definitions
+% ex_test.sty compatibility definitions for Kroki Cloud TeX
+\\usepackage{xcolor}
 \\makeatletter
 \\@ifundefined{c@excount}{\\newcounter{excount}}{}
 \\providecommand{\\exname}{Câu}
@@ -183,52 +184,75 @@ export const EX_ENVIRONMENT_DECLS = `
 \\providecommand{\\Closesolutionfile}[1]{}
 \\providecommand{\\diem}[2][]{\\if\\relax\\detokenize{#2}\\relax\\else\\space\\textit{(#2 điểm)}\\fi}
 \\providecommand{\\R}{\\mathbb{R}}
-\\providecommand{\\True}{\\textbf{*}}
+\\providecommand{\\hoac}[1]{\\left[\\begin{aligned}#1\\end{aligned}\\right.}
+\\providecommand{\\heva}[1]{\\left\\{\\begin{aligned}#1\\end{aligned}\\right.}
 \\providecommand{\\itemch}{\\item}
 \\@ifundefined{itemchoice}{\\newenvironment{itemchoice}{\\begin{itemize}}{\\end{itemize}}}{}
+
+% Flag controlling whether answers & solutions are shown (matches [loigiai] vs [dethi])
+\\newif\\if@extest@showsol
+\\@extest@showsoltrue
+\\providecommand{\\True}{}
+
+% Highlight box matching ex_test.sty \\squareEX
+\\providecommand{\\extest@truebox}[1]{%
+  \\begingroup\\setlength{\\fboxsep}{1.5pt}\\fcolorbox{red}{yellow!50}{\\color{red}\\bfseries #1}\\endgroup%
+}
+\\providecommand{\\extest@optlabel}[2]{%
+  \\@ifnextchar\\True{%
+    \\if@extest@showsol\\extest@truebox{#1}\\else\\textbf{#1#2}\\fi\\space%
+  }{%
+    \\textbf{#1#2}\\space%
+  }%
+}
+\\providecommand{\\extest@optcell}[3]{%
+  \\extest@optlabel{#1}{#2}#3%
+}
 
 \\@ifundefined{ex}{%
   \\newenvironment{ex}[1][]{%
     \\par\\vspace{0.7em}\\noindent
     \\refstepcounter{excount}%
-    \\textbf{\\exname~\\theexcount.}%
+    \\textbf{\\color{blue!75!black}\\exname~\\theexcount.}%
     \\if\\relax\\detokenize{#1}\\relax\\else\\space\\textbf{(#1)}\\fi\\space
   }{%
-    \\par\\vspace{0.7em}%
+    \\par\\vspace{0.5em}%
   }%
 }{}
 
 \\providecommand{\\loigiai}[1]{%
-  \\par\\vspace{0.4em}\\noindent
-  \\textit{\\textbf{Lời giải.}}~#1\\par\\vspace{0.4em}%
+  \\if@extest@showsol
+    \\par\\vspace{0.35em}%
+    {\\centering\\bfseries\\color{blue!75!black}Lời giải.\\par}%
+    \\vspace{0.2em}\\noindent #1\\par\\vspace{0.4em}%
+  \\fi
 }
 
 \\providecommand{\\shortans}[2][]{%
   \\par\\vspace{0.3em}\\noindent
-  \\textbf{Đáp số:}~#2\\par%
+  \\if@extest@showsol\\textbf{Đáp số:}~\\textbf{#2}\\else\\textbf{Đáp số:}~\\dotfill\\fi\\par%
 }
-
-\\providecommand{\\heva}[1]{\\left\\{\\begin{aligned}#1\\end{aligned}\\right.}
-\\providecommand{\\hoac}[1]{\\left[\\begin{aligned}#1\\end{aligned}\\right.}
 
 \\newcommand{\\@choiceone}[4]{%
-  \\par\\vspace{0.2em}\\noindent
-  \\begin{tabular*}{\\linewidth}{@{\\extracolsep{\\fill}}l}
-    \\textbf{A.}~#1 \\\\ \\textbf{B.}~#2 \\\\ \\textbf{C.}~#3 \\\\ \\textbf{D.}~#4
-  \\end{tabular*}\\par\\vspace{0.2em}%
+  \\par\\vspace{0.3em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{A}{.}{#1}\\end{minipage}\\par\\vspace{0.2em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{B}{.}{#2}\\end{minipage}\\par\\vspace{0.2em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{C}{.}{#3}\\end{minipage}\\par\\vspace{0.2em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{D}{.}{#4}\\end{minipage}\\par\\vspace{0.2em}%
 }
 \\newcommand{\\@choicetwo}[4]{%
-  \\par\\vspace{0.2em}\\noindent
-  \\begin{tabular*}{\\linewidth}{@{\\extracolsep{\\fill}}ll}
-    \\textbf{A.}~#1 & \\textbf{B.}~#2 \\\\
-    \\textbf{C.}~#3 & \\textbf{D.}~#4
-  \\end{tabular*}\\par\\vspace{0.2em}%
+  \\par\\vspace{0.3em}\\noindent
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{A}{.}{#1}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{B}{.}{#2}\\end{minipage}\\par\\vspace{0.25em}\\noindent
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{C}{.}{#3}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{D}{.}{#4}\\end{minipage}\\par\\vspace{0.2em}%
 }
 \\newcommand{\\@choicefour}[4]{%
-  \\par\\vspace{0.2em}\\noindent
-  \\begin{tabular*}{\\linewidth}{@{\\extracolsep{\\fill}}llll}
-    \\textbf{A.}~#1 & \\textbf{B.}~#2 & \\textbf{C.}~#3 & \\textbf{D.}~#4
-  \\end{tabular*}\\par\\vspace{0.2em}%
+  \\par\\vspace{0.3em}\\noindent
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{A}{.}{#1}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{B}{.}{#2}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{C}{.}{#3}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{D}{.}{#4}\\end{minipage}\\par\\vspace{0.2em}%
 }
 
 \\providecommand{\\choice}[5][4]{%
@@ -236,25 +260,30 @@ export const EX_ENVIRONMENT_DECLS = `
   \\else\\ifx2#1\\@choicetwo{#2}{#3}{#4}{#5}%
   \\else\\@choicefour{#2}{#3}{#4}{#5}\\fi\\fi
 }
+\\providecommand{\\motcot}{\\choice[1]}
+\\providecommand{\\haicot}{\\choice[2]}
+\\providecommand{\\boncot}{\\choice[4]}
 
 \\newcommand{\\@choiceTFone}[4]{%
-  \\par\\vspace{0.2em}\\noindent
-  \\begin{tabular*}{\\linewidth}{@{\\extracolsep{\\fill}}l}
-    \\textbf{a)}~#1 \\\\ \\textbf{b)}~#2 \\\\ \\textbf{c)}~#3 \\\\ \\textbf{d)}~#4
-  \\end{tabular*}\\par\\vspace{0.2em}%
+  \\par\\vspace{0.3em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{a}{)}{#1}\\end{minipage}\\par\\vspace{0.2em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{b}{)}{#2}\\end{minipage}\\par\\vspace{0.2em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{c}{)}{#3}\\end{minipage}\\par\\vspace{0.2em}\\noindent
+  \\begin{minipage}[t]{\\linewidth}\\extest@optcell{d}{)}{#4}\\end{minipage}\\par\\vspace{0.2em}%
 }
 \\newcommand{\\@choiceTFtwo}[4]{%
-  \\par\\vspace{0.2em}\\noindent
-  \\begin{tabular*}{\\linewidth}{@{\\extracolsep{\\fill}}ll}
-    \\textbf{a)}~#1 & \\textbf{b)}~#2 \\\\
-    \\textbf{c)}~#3 & \\textbf{d)}~#4
-  \\end{tabular*}\\par\\vspace{0.2em}%
+  \\par\\vspace{0.3em}\\noindent
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{a}{)}{#1}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{b}{)}{#2}\\end{minipage}\\par\\vspace{0.25em}\\noindent
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{c}{)}{#3}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.48\\linewidth}\\extest@optcell{d}{)}{#4}\\end{minipage}\\par\\vspace{0.2em}%
 }
 \\newcommand{\\@choiceTFfour}[4]{%
-  \\par\\vspace{0.2em}\\noindent
-  \\begin{tabular*}{\\linewidth}{@{\\extracolsep{\\fill}}llll}
-    \\textbf{a)}~#1 & \\textbf{b)}~#2 & \\textbf{c)}~#3 & \\textbf{d)}~#4
-  \\end{tabular*}\\par\\vspace{0.2em}%
+  \\par\\vspace{0.3em}\\noindent
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{a}{)}{#1}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{b}{)}{#2}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{c}{)}{#3}\\end{minipage}\\hfill
+  \\begin{minipage}[t]{0.24\\linewidth}\\extest@optcell{d}{)}{#4}\\end{minipage}\\par\\vspace{0.2em}%
 }
 
 \\providecommand{\\choiceTF}[5][4]{%
@@ -284,20 +313,20 @@ export const EX_ENVIRONMENT_DECLS = `
   \\newcommand{\\immini}{\\@ifstar\\@imministar\\@immininostar}
   \\newcommand{\\@immininostar}[3][]{%
     \\par\\noindent
-    \\begin{minipage}[t]{0.64\\linewidth}
-      #2
+    \\begin{minipage}[t]{0.60\\linewidth}
+      \\vspace{0pt}#2
     \\end{minipage}\\hfill
-    \\begin{minipage}[t]{0.33\\linewidth}
-      \\centering #3
+    \\begin{minipage}[t]{0.37\\linewidth}
+      \\vspace{0pt}\\centering #3
     \\end{minipage}\\par
   }
   \\newcommand{\\@imministar}[3][]{%
     \\par\\noindent
-    \\begin{minipage}[t]{0.33\\linewidth}
-      \\centering #3
+    \\begin{minipage}[t]{0.37\\linewidth}
+      \\vspace{0pt}\\centering #3
     \\end{minipage}\\hfill
-    \\begin{minipage}[t]{0.64\\linewidth}
-      #2
+    \\begin{minipage}[t]{0.60\\linewidth}
+      \\vspace{0pt}#2
     \\end{minipage}\\par
   }
 }{}
@@ -640,18 +669,26 @@ export function buildKrokiDocument(source, options = {}) {
     if ((hasExTestPkg || /\\begin\{ex\}|\\choice|\\loigiai|\\immini|\\heva|\\hoac/.test(doc)) && !doc.includes('\\newenvironment{ex}')) {
       injections += EX_ENVIRONMENT_DECLS + '\n';
       if (exTestHideSolutions) {
-        injections += '\\renewcommand{\\loigiai}[1]{}\n\\renewcommand{\\True}{}\n';
+        injections += '\\makeatletter\\@extest@showsolfalse\\makeatother\n';
       }
     }
 
-    // For non-standalone A4 documents without geometry, apply standard A4 margins
-    if (!isStandaloneClass && !/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bgeometry\b[^}]*\}/.test(preambleClean)) {
-      injections += '\\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.0cm]{geometry}\n';
+    // Use crisp Type1 Times vector font (mathptmx) instead of blurry Type3 EC bitmap fonts on Kroki
+    if (!isStandaloneClass && !/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\b(?:mathptmx|times|palatino|mathpazo|helvet|bookman|newcent|charter|utopia|fourier)\b[^}]*\}/.test(preambleClean)) {
+      injections += '\\usepackage{mathptmx}\n';
     }
 
-    // Only neutralize \sa@handlebox in non-standalone docs that load standalone package
-    if (!isStandaloneClass && /\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bstandalone\b[^}]*\}/.test(preambleClean)) {
-      injections += '\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}}\n\\makeatother\n';
+    // Ensure geometry has a4paper when documentclass specifies a4paper,
+    // neutralize Kroki's standalone/preview page-resizing hook, and reset Kroki's -1in hoffset/voffset
+    if (!isStandaloneClass) {
+      if (!/\\usepackage\s*(?:\[[^\]]*\]\s*)?\{[^}]*\bgeometry\b[^}]*\}/.test(preambleClean)) {
+        injections += '\\usepackage[a4paper,top=2cm,bottom=2cm,left=2cm,right=2cm]{geometry}\n';
+      } else if (/a4paper/.test(preambleClean)) {
+        doc = doc.replace(/\\usepackage\s*\[([^\]]*)\]\s*\{\s*geometry\s*\}/, (m, opts) => (
+          /\ba4paper\b/.test(opts) ? m : `\\usepackage[a4paper,${opts}]{geometry}`
+        ));
+      }
+      injections += '\\makeatletter\n\\AtBeginDocument{\\def\\sa@handlebox{}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}\n\\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}\n\\makeatother\n';
     }
 
     if (injections) {
@@ -672,14 +709,11 @@ export function buildKrokiDocument(source, options = {}) {
     let modeDecls = '';
     if (examMode === 'student' || examMode === 'student_with_answers') {
       modeDecls = `
-\\renewcommand{\\loigiai}[1]{}
-\\renewcommand{\\True}{}
-\\renewcommand{\\shortans}[2][]{\\par\\vspace{0.3em}\\noindent\\textbf{Đáp số:} \\dotfill\\par}
+\\makeatletter\\@extest@showsolfalse\\makeatother
 `;
     } else {
       modeDecls = `
-\\renewcommand{\\True}{\\textbf{*}}
-\\providecommand{\\shortans}[2][]{\\par\\vspace{0.3em}\\noindent\\textbf{Đáp số:} \\textbf{#2}\\par}
+\\makeatletter\\@extest@showsoltrue\\makeatother
 `;
     }
 
@@ -713,7 +747,12 @@ export function buildKrokiDocument(source, options = {}) {
     return `\\documentclass[a4paper,11pt]{article}
 \\usepackage[utf8]{inputenc}
 \\usepackage[T1]{fontenc}
+\\usepackage{mathptmx}
 \\usepackage[a4paper,top=2.2cm,bottom=2.2cm,left=2.5cm,right=2.0cm,headheight=15pt,headsep=0.6cm,footskip=0.9cm,includeheadfoot]{geometry}
+\\makeatletter
+\\AtBeginDocument{\\def\\sa@handlebox{}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}
+\\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}
+\\makeatother
 \\usepackage{amsmath,amssymb}
 \\usepackage{tikz}
 \\usepackage{tkz-tab}
@@ -756,7 +795,12 @@ ${answerTableTex}
     return `\\documentclass[a4paper,11pt]{article}
 \\usepackage[utf8]{inputenc}
 \\usepackage[T1]{fontenc}
+\\usepackage{mathptmx}
 \\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.0cm,headheight=14pt,footskip=1.0cm,includeheadfoot]{geometry}
+\\makeatletter
+\\AtBeginDocument{\\def\\sa@handlebox{}\\hoffset=0pt\\voffset=0pt\\pdfpagewidth=210mm\\pdfpageheight=297mm}
+\\AddToHook{shipout/before}{\\pdfpagewidth=210mm\\pdfpageheight=297mm}
+\\makeatother
 \\usepackage{amsmath,amssymb,amsthm}
 \\usepackage{enumitem}
 \\usepackage{booktabs}

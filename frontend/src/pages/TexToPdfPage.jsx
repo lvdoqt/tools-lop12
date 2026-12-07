@@ -8,43 +8,69 @@ const DEFAULT_DOC = String.raw`\documentclass[12pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T5]{fontenc}
 \usepackage{amsmath,amssymb}
-\usepackage[margin=2cm]{geometry}
+\usepackage{tikz,tkz-tab}
+\usepackage[a4paper,margin=2cm]{geometry}
 \usepackage[loigiai]{ex_test}
 
 \begin{document}
 
 \begin{center}
-{\Large\bfseries ĐỀ KIỂM TRA}\\[2pt]
-Môn: Toán 12 -- Thời gian: 90 phút
+{\Large\bfseries ĐỀ KIỂM TRA GIỮA KÌ I}\\[3pt]
+Môn: Toán 12 -- Thời gian làm bài: 90 phút
 \end{center}
+\vspace{4pt}
+
+\begin{ex}%[2D1N1-2]
+\immini{
+Cho hàm số bậc ba $y=f(x)$ có đồ thị như hình vẽ bên. Hàm số đã cho đạt cực tiểu tại điểm nào dưới đây?
+\choice
+{$x=-1$}
+{\True $x=1$}
+{$x=3$}
+{$x=-2$}
+}{
+\begin{tikzpicture}[scale=0.65,>=stealth,line join=round,line cap=round]
+  \draw[->] (-2.6,0) -- (2.8,0) node[below] {$x$};
+  \draw[->] (0,-1.8) -- (0,3.8) node[left] {$y$};
+  \draw[smooth,samples=100,domain=-1.92:1.95,thick,blue] plot(\x,{(\x)^3-3*(\x)+1});
+  \draw[dashed] (-1,0) node[below] {$-1$} -- (-1,3) -- (0,3) node[right] {$3$};
+  \draw[dashed] (1,0) node[above] {$1$} -- (1,-1) -- (0,-1) node[left] {$-1$};
+  \fill (-1,3) circle (1.5pt) (1,-1) circle (1.5pt) (0,1) circle (1.5pt);
+  \node[below left] at (0,0) {$O$};
+  \node[left] at (0,1) {$1$};
+\end{tikzpicture}
+}
+\loigiai{
+Quan sát đồ thị hàm số $y=f(x)$, tại $x=1$ đồ thị đi xuống rồi đi lên nên hàm số đạt cực tiểu tại $x=1$ (với $y_{\text{CT}}=-1$).
+}
+\end{ex}
 
 \begin{ex}%[2D1N1-1]
-Cho hàm số $y=f(x)$ có đạo hàm $f'(x)=x^2-1$. Hàm số nghịch biến trên khoảng nào?
+Cho hàm số $y=f(x)$ có bảng biến thiên như sau:
+\begin{center}
+\begin{tikzpicture}
+  \tkzTabInit[nocadre=false,lgt=1.2,espcl=2.4,deltacl=0.6]
+  {$x$/0.7,$f'(x)$/0.7,$f(x)$/2}
+  {$-\infty$,$-1$,$1$,$+\infty$}
+  \tkzTabLine{,+,0,-,0,+,}
+  \tkzTabVar{-/$-\infty$,+/$3$,-/$-1$,+/$+\infty$}
+\end{tikzpicture}
+\end{center}
+Hàm số đã cho nghịch biến trên khoảng nào dưới đây?
 \choice
 {$(-\infty;-1)$}
 {\True $(-1;1)$}
 {$(1;+\infty)$}
-{$(0;2)$}
+{$(-1;3)$}
 \loigiai{
-Ta có $f'(x)<0 \Leftrightarrow -1<x<1$.
-}
-\end{ex}
-
-\begin{ex}%[2H5H1-2]
-Cho hình chóp $S.ABC$ có $SA$ vuông góc với đáy, $SA=3$, diện tích đáy bằng $4$.
-Thể tích khối chóp bằng
-\choice
-{\True $4$}
-{$6$}
-{$12$}
-{$2$}
-\loigiai{
-$V=\dfrac{1}{3}\cdot SA\cdot S_{ABC}=\dfrac{1}{3}\cdot 3\cdot 4=4$.
+Dựa vào bảng biến thiên, ta thấy $f'(x)<0$ trên khoảng $(-1;1)$ nên hàm số nghịch biến trên khoảng $(-1;1)$.
 }
 \end{ex}
 
 \end{document}
 `;
+
+const LEGACY_DEFAULT_SIG = 'Cho hình chóp $S.ABC$ có $SA$ vuông góc với đáy, $SA=3$, diện tích đáy bằng $4$.';
 
 const KEY = {
   source: 'stex2.source',
@@ -126,7 +152,8 @@ export default function TexToPdfPage() {
   const [source, setSource] = useState(() => {
     try {
       const saved = localStorage.getItem(KEY.source);
-      return saved && saved.trim() ? saved : DEFAULT_DOC;
+      if (saved && saved.trim() && !saved.includes(LEGACY_DEFAULT_SIG)) return saved;
+      return DEFAULT_DOC;
     } catch {
       return DEFAULT_DOC;
     }
