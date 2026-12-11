@@ -1,4 +1,4 @@
-# Công cụ cho Toán
+# Công cụ cho Giáo Viên
 
 Bộ tiện ích hỗ trợ chuẩn bị bài giảng, đề thi và tài liệu học tập.
 

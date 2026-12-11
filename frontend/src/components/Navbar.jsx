@@ -6,7 +6,7 @@ export default function Navbar() {
       <Link to="/" className="navbar-brand">
         <div className="navbar-logo">T</div>
         <div>
-          <div className="navbar-title">Công cụ cho Toán</div>
+          <div className="navbar-title">Công cụ cho Giáo Viên</div>
           <div className="navbar-subtitle">Soạn bài · Vẽ hình · Xử lý tài liệu</div>
         </div>
       </Link>

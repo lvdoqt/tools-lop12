@@ -938,7 +938,7 @@ export default function TexToPdfPage() {
       style={{ '--split': String(split) }}
     >
       <header className="stex-topbar">
-        <Link className="stex-brand" to="/" title="Về trang chủ Công cụ cho Toán" aria-label="S.TeX — Về trang chủ">
+        <Link className="stex-brand" to="/" title="Về trang chủ Công cụ cho Giáo Viên" aria-label="S.TeX — Về trang chủ">
           <span className="stex-brand-mark">
             T<sub>E</sub>X
           </span>

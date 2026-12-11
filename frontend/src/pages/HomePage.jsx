@@ -116,7 +116,7 @@ export default function HomePage() {
           Hỗ trợ dạy và học Toán
         </div>
         <h1>
-          Công cụ <span className="gradient-text">cho Toán</span>
+          Công cụ <span className="gradient-text">cho Giáo Viên</span>
         </h1>
         <p>
           Biên dịch LaTeX, vẽ hình TikZ, xử lý tài liệu PDF và định dạng dữ liệu JSON.
@@ -211,7 +211,7 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="footer">
         <p>
-          © 2026 <strong>Công cụ cho Toán</strong> — Hỗ trợ dạy và học Toán. Thuộc hệ sinh thái{' '}
+          © 2026 <strong>Công cụ cho Giáo Viên</strong> — Hỗ trợ dạy và học Toán. Thuộc hệ sinh thái{' '}
           <a href="https://lop12.com" target="_blank" rel="noopener noreferrer">
             Lop12.com
           </a>

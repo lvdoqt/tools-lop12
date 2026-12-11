@@ -1,16 +1,16 @@
 export const SITE_URL = 'https://tool.lop12.com';
-export const SITE_NAME = 'Công cụ cho Toán - Lop12';
+export const SITE_NAME = 'Công cụ cho Giáo Viên - Lop12';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
 
 export const ROUTE_SEO = [
   {
     path: '/',
-    title: 'Công cụ cho Toán - Casio 580, Trộn đề Word, LaTeX | Lop12',
+    title: 'Công cụ cho Giáo Viên - Casio 580, Trộn đề Word, LaTeX | Lop12',
     description:
       'Bộ công cụ Toán học miễn phí tại tool.lop12.com: máy tính Casio 580 online, chấm trắc nghiệm 2025, trộn đề Word TNmaker, biên dịch LaTeX PDF, vẽ hình TikZ.',
     keywords:
       'công cụ toán học, tool lop12, máy tính casio 580 online, trộn đề word, chấm trắc nghiệm 2025, latex to pdf, tikz editor online, json to word, đề thi toán thpt',
-    h1: 'Công cụ cho Toán — Hỗ trợ dạy và học Toán miễn phí',
+    h1: 'Công cụ cho Giáo Viên — Hỗ trợ dạy và học Toán miễn phí',
     summary:
       'Bộ công cụ trực tuyến miễn phí dành cho giáo viên và học sinh Toán THPT tại tool.lop12.com: giả lập máy tính Casio fx-580VN X, chấm phiếu trắc nghiệm 2025 bằng camera, trộn đề thi Word chuẩn 3 phần, chuyển đổi LaTeX sang PDF/JSON, vẽ hình TikZ và xử lý tài liệu PDF.',
     priority: '1.0',
@@ -182,7 +182,7 @@ export function buildStructuredData(route) {
           '@id': `${SITE_URL}/#website`,
           url: `${SITE_URL}/`,
           name: SITE_NAME,
-          alternateName: ['Tools Lop12', 'Công cụ cho Toán', 'tool.lop12.com'],
+          alternateName: ['Tools Lop12', 'Công cụ cho Giáo Viên', 'tool.lop12.com'],
           description: route.description,
           inLanguage: 'vi-VN',
           publisher: {

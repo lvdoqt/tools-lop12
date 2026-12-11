@@ -1,5 +1,5 @@
 """
-Công cụ cho Toán — FastAPI Backend Server
+Công cụ cho Giáo Viên — FastAPI Backend Server
 Handles LaTeX/TikZ rendering and PDF tools.
 """
 
@@ -91,7 +91,7 @@ def pdf_response(content: bytes, file_format: str, pages: int, files: int = 1):
 
 
 app = FastAPI(
-    title="Công cụ cho Toán API",
+    title="Công cụ cho Giáo Viên API",
     description="Backend API biên dịch LaTeX/TikZ và xử lý tài liệu PDF",
     version="2.1.0",
     docs_url="/api/docs",
@@ -119,7 +119,7 @@ app.add_middleware(
 # ===== Health Check =====
 @app.get("/api/health")
 async def health_check():
-    return {"status": "ok", "message": "Công cụ cho Toán API 2.1 đang hoạt động 🚀"}
+    return {"status": "ok", "message": "Công cụ cho Giáo Viên API 2.1 đang hoạt động 🚀"}
 
 
 # ===================================================
